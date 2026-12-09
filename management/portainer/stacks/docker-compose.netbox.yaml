@@ -132,7 +132,7 @@ services:
 
   redis:
     container_name: redis-netbox
-    image: public.ecr.aws/valkey/valkey:8.1.5-alpine@sha256:3c3ccc8571d4866ec5ac5ffb2519b6b6a1fdbf6b5ff5fdab075413026fbff273
+    image: public.ecr.aws/valkey/valkey:8.1.13-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
     restart: unless-stopped
     user: 1001:3003
     command:
@@ -150,7 +150,7 @@ services:
 
   redis-cache:
     container_name: redis-cache-netbox
-    image: public.ecr.aws/valkey/valkey:8.1.5-alpine@sha256:3c3ccc8571d4866ec5ac5ffb2519b6b6a1fdbf6b5ff5fdab075413026fbff273
+    image: public.ecr.aws/valkey/valkey:8.1.13-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
     restart: unless-stopped
     user: 1001:3003
     command:
