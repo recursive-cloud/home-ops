@@ -2,7 +2,6 @@
 Homelab Infrastructure-as-Code for a single TrueNAS Scale host: Portainer Docker
 stacks, Cloudflare DNS/Zero Trust, Tailscale — managed with Pulumi (TypeScript)
 and Ansible.
-Sensitivity: private
 
 ## Commands
 - Toolchain is mise-managed (node 24, pulumi 3, ansible 9): run `mise install` first.
