@@ -15,8 +15,9 @@ and Ansible.
 - `management/cloudflare/` — Pulumi TS: DNS, Zero Trust; `webfinger/` is a Deno service
 - `management/portainer/` — Pulumi TS: Docker stacks on Portainer (conventions in `management/portainer/AGENTS.md`)
 - `management/truenas/` — Ansible: users, groups, ZFS datasets
-- `management/tailscale/` — click-ops docs, not IaC yet
+- `management/tailscale/` — docs and the `policy.hujson` mirror: tailnet changes are PRs the operator applies in the console (ADR 0002), not IaC yet
 - `.mise/pulumi.toml` — shared Pulumi tasks (lint/preview/up) each Pulumi subproject includes
+- `docs/adr/` — decision records; read the relevant one before changing a convention
 
 ## Conventions
 - Conventional Commits with subproject scope: `feat(portainer): ...`
@@ -28,3 +29,4 @@ and Ansible.
 - Pulumi/Ansible state is authoritative — never click-ops a resource that IaC manages
 - `woodhouse-deploy-instructions.md` is a temporary manual runbook, not source of truth
 - CI runs `pulumi preview` per touched stack on PRs (`.github/workflows/`); merge to main deploys
+- Update the README in the same PR when a change moves what is deployed or how it is verified (ADR 0004)
