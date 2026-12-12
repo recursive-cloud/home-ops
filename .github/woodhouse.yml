@@ -15,3 +15,16 @@
 #
 # Edit freely: Woodhouse reads this file from the default branch whenever it
 # changes, and reports what it did on the pull request.
+
+# Repository Environments (used for OIDC)
+environments:
+  cloudflare-deploy:
+    can_admins_bypass: true
+    deployment_branch_policy: protected
+  cloudflare-preview:
+    can_admins_bypass: true
+  portainer-deploy:
+    can_admins_bypass: true
+    deployment_branch_policy: protected
+  portainer-preview:
+    can_admins_bypass: true
