@@ -3,6 +3,8 @@ monorepo_root = true
 [tools]
 node = "24.20.0"
 pulumi = "3.260.0"
+oxfmt = "0.83.0"
+"npm:lefthook" = "2.3.3"
 
 [monorepo]
 lockfile = true

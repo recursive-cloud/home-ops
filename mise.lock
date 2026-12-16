@@ -40,6 +40,14 @@ url = "https://nodejs.org/dist/v24.20.0/node-v24.20.0-darwin-x64.tar.gz"
 checksum = "sha256:6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba"
 url = "https://nodejs.org/dist/v24.20.0/node-v24.20.0-win-x64.zip"
 
+[[tools."npm:lefthook"]]
+version = "2.3.3"
+backend = "npm:lefthook"
+
+[[tools.oxfmt]]
+version = "0.83.0"
+backend = "npm:oxfmt"
+
 [[tools.pipx]]
 version = "1.16.3"
 backend = "aqua:pypa/pipx"
