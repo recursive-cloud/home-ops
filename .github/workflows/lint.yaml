@@ -1,0 +1,33 @@
+name: Lint
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "lint-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: ✅ Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: 🛠️ Setup mise
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          experimental: true # required for monorepo support
+
+      - name: 🧹 Check formatting
+        run: |
+          oxfmt --check '**/*.ts' '**/*.mts' '**/*.cts' '**/*.tsx'
+
+      - name: 🔎 Lint portainer
+        run: mise run //management/portainer:lint
+
+      - name: 🔎 Lint cloudflare
+        run: mise run //management/cloudflare:lint
