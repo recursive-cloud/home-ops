@@ -680,6 +680,15 @@ For stacks that require configuration files, the system can automatically upload
 - Keep configuration keys in kebab-case for consistency
 - Document any custom environment variables in your compose file comments
 
+### Netbox MCP server (netbox stack)
+
+The netbox stack includes a `netbox-mcp` service (the mhajder/netbox-mcp Model Context Protocol server) in `stacks/docker-compose.netbox.yaml`. It runs with `READ_ONLY_MODE=true` over HTTP transport and refuses write requests.
+
+- **Endpoint**: `https://netbox-mcp.<base-domain>/mcp`. The DNS CNAME record is created automatically from the traefik `Host()` label.
+- **Bearer token**: clients must send the token in an `Authorization: Bearer` header (`MCP_HTTP_BEARER_TOKEN`). The stack env pipeline generates it from `$GEN_PASS_32_NLU__MCP_AUTH_TOKEN`. To retrieve it, read `MCP_HTTP_BEARER_TOKEN` from the `netbox` stack environment in Portainer or from Pulumi state; there is no other retrieval path.
+- **Netbox API token**: the server authenticates to Netbox with a read-only API token (`NETBOX_TOKEN`). Create the token in Netbox and store it as the secret `portainer.netbox:netbox-token` in the Pulumi ESC environment `homelab/netbox`.
+- **Runtime**: the server is healthchecked on `/health` and reaches Netbox over the internal `netbox-bridge` network.
+
 ## Reference
 
 ### Importing DNS records from Unifi
