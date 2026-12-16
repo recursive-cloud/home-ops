@@ -18,8 +18,6 @@ services:
         ipv4_address: 192.168.10.224
       iot-ia-macvlan:
         ipv4_address: 192.168.100.224
-      iot-lo-macvlan:
-        ipv4_address: 192.168.110.224
     environment:
       - TZ=$BUILTIN__TIMEZONE
       - LANG=en_US.UTF-8
@@ -189,6 +187,4 @@ networks:
   mgmt-macvlan:
     external: true
   iot-ia-macvlan:
-    external: true
-  iot-lo-macvlan:
     external: true
