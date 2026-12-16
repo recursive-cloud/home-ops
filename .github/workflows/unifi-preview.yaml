@@ -1,0 +1,27 @@
+name: UniFi Preview
+
+on:
+  pull_request:
+    paths:
+      - "management/unifi/**"
+      - "mise.toml"
+      - ".github/workflows/unifi-preview.yaml"
+      - ".github/workflows/preview-stack.yaml"
+
+concurrency:
+  group: "pulumi-unifi-${{ github.ref }}"
+
+permissions:
+  contents: read # required for checkout
+  id-token: write # required to request id-token for OIDC authentication
+  pull-requests: write # required to comment on PRs
+
+jobs:
+  main:
+    name: unifi
+    uses: ./.github/workflows/preview-stack.yaml
+    secrets: inherit
+    with:
+      project-name: "unifi"
+      project-parent-path: "./management"
+      stack-name: "main"

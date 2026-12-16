@@ -1,0 +1,6 @@
+name: unifi
+description: Manage UniFi zones, networks and port profiles
+runtime:
+  name: nodejs
+  options:
+    packagemanager: npm

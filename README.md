@@ -32,6 +32,12 @@ See the [Truenas README](./management/truenas/README.md) for details on the True
 
 Portainer BE is used to manage the management plane services on TrueNAS Scale. See the [Portainer README](./management/portainer/README.md) for details on how Portainer stacks are managed using Pulumi.
 
+### UniFi
+
+[![UniFi Deployment](https://img.shields.io/github/deployments/recursive-cloud/home-ops/unifi-deploy?style=for-the-badge&logo=githubactions&logoColor=white&label=UniFi)](https://github.com/recursive-cloud/home-ops/deployments/unifi-deploy)
+
+UniFi zones, networks and port profiles are managed with Pulumi. See the [UniFi README](./management/unifi/README.md) for details.
+
 ### Cloudflare
 
 [![Cloudflare Deployment](https://img.shields.io/github/deployments/recursive-cloud/home-ops/cloudflare-deploy?style=for-the-badge&logo=githubactions&logoColor=white&label=Cloudflare)](https://github.com/recursive-cloud/home-ops/deployments/cloudflare-deploy)
