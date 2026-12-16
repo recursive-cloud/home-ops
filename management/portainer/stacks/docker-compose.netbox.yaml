@@ -30,7 +30,7 @@ services:
       - $BUILTIN__APP_DATA_HOST_PATH/netbox/reports:/opt/netbox/netbox/reports:rw
       - $BUILTIN__APP_DATA_HOST_PATH/netbox/scripts:/opt/netbox/netbox/scripts:rw
     environment:
-      - ALLOWED_HOSTS=netbox.$BUILTIN__BASE_DOMAIN localhost
+      - ALLOWED_HOSTS=netbox.$BUILTIN__BASE_DOMAIN localhost netbox
       - CORS_ORIGIN_ALLOW_ALL=False
       - CSRF_TRUSTED_ORIGINS=https://netbox.$BUILTIN__BASE_DOMAIN
       - MAX_PAGE_SIZE=1000
@@ -86,7 +86,7 @@ services:
       timeout: 3s
       interval: 15s
     environment:
-      - ALLOWED_HOSTS=netbox.$BUILTIN__BASE_DOMAIN localhost
+      - ALLOWED_HOSTS=netbox.$BUILTIN__BASE_DOMAIN localhost netbox
       - CORS_ORIGIN_ALLOW_ALL=False
       - CSRF_TRUSTED_ORIGINS=https://netbox.$BUILTIN__BASE_DOMAIN
       - MAX_PAGE_SIZE=1000
