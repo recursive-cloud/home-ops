@@ -13,3 +13,7 @@ config_roots = [
     "management/truenas",
     "management/portainer",
 ]
+
+[tasks.install-hooks]
+description = "Install lefthook git hooks"
+run = "lefthook install"

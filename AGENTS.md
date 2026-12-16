@@ -8,6 +8,8 @@ and Ansible.
 - mise monorepo: run subproject tasks from root as `mise run //management/<project>:<task>`.
 - Verify Pulumi changes: `mise run //management/portainer:preview` (same for cloudflare) — always preview before `up`.
 - Lint: `mise run //management/truenas:lint` (ansible-lint) · `mise run //management/portainer:lint` (eslint)
+- Format TypeScript with `oxfmt` (mise tool; config `.oxfmtrc.json`); `oxfmt --check` gates the lint workflow.
+- Install git hooks after cloning: `mise run install-hooks`.
 - Ansible dry run: `mise run //management/truenas:dry-run`
 - Deploy order: truenas first (creates datasets/users), then portainer/cloudflare `up`.
 
@@ -23,7 +25,7 @@ and Ansible.
 - Conventional Commits with subproject scope: `feat(portainer): ...`
 - Renovate pins digests; `# renovate:` annotations mark versions in env/compose files
 - Secrets live in Pulumi ESC (env `homelab/*`) — never in-repo
-- Prettier is configured per-subproject only (no root config) — format within the subproject
+- oxfmt is the repository formatter for TypeScript (root `.oxfmtrc.json`); never hand-reformat
 
 ## Rules
 - Pulumi/Ansible state is authoritative — never click-ops a resource that IaC manages
