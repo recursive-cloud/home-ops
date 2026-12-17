@@ -3,6 +3,28 @@ import { unifiProvider } from './provider'
 import type { ControllerSurvey } from './survey'
 import { resolveNetboxNetwork, type NetboxNetworks } from './netbox'
 
+/**
+ * Live controller values for the adopted networks that NetBox does not carry.
+ * They mirror the controller's DHCP, DNS, lease and IPv6 RA settings so the
+ * imported networks preview with zero changes. Optional+Computed sticky fields
+ * (firewall zone, IPv6 PD interface/range, RA priority, DHCPv6 range, site) are
+ * deliberately omitted: the provider preserves their live values when unset.
+ */
+interface NetworkLiveParity {
+  dhcpStart: string
+  dhcpStop: string
+  dhcpDns?: string[]
+  dhcpV6Dns?: string[]
+  dhcpV6DnsAuto?: boolean
+  dhcpV6Lease?: number
+  domainName?: string
+  internetAccessEnabled?: boolean
+  ipv6RaEnable?: boolean
+  ipv6RaPreferredLifetime?: number
+  ipv6RaValidLifetime?: number
+  networkIsolationEnabled?: boolean
+}
+
 /** A managed UniFi network. Zone names are consumed by REC-92; zones are not created here. */
 export interface NetworkDefinition {
   zone: string
@@ -15,17 +37,50 @@ export interface NetworkDefinition {
   ipv6: 'pd' | 'none'
   /** NetBox has a ULA on this VLAN but the controller has no IPv6 on the network. */
   ipv6KnownMismatch?: boolean
+  liveParity: NetworkLiveParity
 }
 
 export const networkDefinitions: NetworkDefinition[] = [
-  { zone: 'MGMT', slug: 'mgmt', controllerName: 'MGMT', netboxVlanName: 'MGMT', ipv6: 'pd' },
-  { zone: 'HOME', slug: 'home', controllerName: 'HOME', netboxVlanName: 'HOME', ipv6: 'pd' },
+  {
+    zone: 'MGMT',
+    slug: 'mgmt',
+    controllerName: 'MGMT',
+    netboxVlanName: 'MGMT',
+    ipv6: 'pd',
+    liveParity: {
+      dhcpStart: '192.168.10.192',
+      dhcpStop: '192.168.10.223',
+      domainName: 'mgmt.gunzy.xyz',
+      ipv6RaEnable: true,
+      ipv6RaValidLifetime: 0,
+    },
+  },
+  {
+    zone: 'HOME',
+    slug: 'home',
+    controllerName: 'HOME',
+    netboxVlanName: 'HOME',
+    ipv6: 'pd',
+    liveParity: {
+      dhcpStart: '192.168.20.192',
+      dhcpStop: '192.168.20.223',
+      domainName: 'home.gunzy.xyz',
+      ipv6RaEnable: true,
+      ipv6RaValidLifetime: 0,
+    },
+  },
   {
     zone: 'IOT',
     slug: 'iot',
     controllerName: 'IOT-INTERNET',
     netboxVlanName: 'IOT',
     ipv6: 'pd',
+    liveParity: {
+      dhcpStart: '192.168.100.192',
+      dhcpStop: '192.168.100.223',
+      ipv6RaEnable: true,
+      ipv6RaValidLifetime: 0,
+    },
   },
   {
     zone: 'CCTV',
@@ -37,16 +92,66 @@ export const networkDefinitions: NetworkDefinition[] = [
     // here; surfaced in the PR and revisited with REC-92 / an operator decision.
     ipv6: 'none',
     ipv6KnownMismatch: true,
+    liveParity: {
+      dhcpStart: '192.168.120.192',
+      dhcpStop: '192.168.120.223',
+      dhcpV6DnsAuto: false,
+      dhcpV6Lease: 0,
+      ipv6RaPreferredLifetime: 0,
+      ipv6RaValidLifetime: 0,
+    },
   },
-  { zone: 'INFRA', slug: 'infra', controllerName: 'INFRA', netboxVlanName: 'INFRA', ipv6: 'pd' },
+  {
+    zone: 'INFRA',
+    slug: 'infra',
+    controllerName: 'INFRA',
+    netboxVlanName: 'INFRA',
+    ipv6: 'pd',
+    liveParity: {
+      dhcpStart: '192.168.40.192',
+      dhcpStop: '192.168.40.223',
+      domainName: 'services.gunzy.xyz',
+      ipv6RaEnable: true,
+      ipv6RaValidLifetime: 0,
+    },
+  },
   {
     zone: 'STORAGE',
     slug: 'storage',
     controllerName: 'STORAGE',
     netboxVlanName: 'STORAGE',
     ipv6: 'none',
+    liveParity: {
+      dhcpStart: '192.168.50.6',
+      dhcpStop: '192.168.50.254',
+      dhcpV6DnsAuto: false,
+      dhcpV6Lease: 0,
+      internetAccessEnabled: false,
+      ipv6RaEnable: true,
+      ipv6RaPreferredLifetime: 0,
+      ipv6RaValidLifetime: 0,
+      networkIsolationEnabled: true,
+    },
   },
-  { zone: 'WORK', slug: 'work', controllerName: 'WORK', netboxVlanName: 'WORK', ipv6: 'pd' },
+  {
+    zone: 'WORK',
+    slug: 'work',
+    controllerName: 'WORK',
+    netboxVlanName: 'WORK',
+    ipv6: 'pd',
+    liveParity: {
+      dhcpDns: ['9.9.9.9', '149.112.112.112'],
+      dhcpStart: '192.168.210.192',
+      dhcpStop: '192.168.210.223',
+      dhcpV6Dns: ['2620:fe::fe', '2620:fe::9'],
+      dhcpV6DnsAuto: false,
+      dhcpV6Lease: 0,
+      domainName: 'work.gunzy.xyz',
+      ipv6RaEnable: true,
+      ipv6RaPreferredLifetime: 0,
+      ipv6RaValidLifetime: 0,
+    },
+  },
 ]
 
 function requireSurveyNetwork(
@@ -141,6 +246,7 @@ export function declareNetworks(survey: ControllerSurvey, netbox: NetboxNetworks
     }
 
     const args: unifi.NetworkArgs = {
+      ...definition.liveParity,
       name: definition.controllerName,
       purpose: controllerNetwork.purpose,
       subnet,
@@ -165,6 +271,6 @@ export function declareNetworks(survey: ControllerSurvey, netbox: NetboxNetworks
       args.ipv6InterfaceType = 'pd'
     }
 
-    return new unifi.Network(definition.slug, args, { provider: unifiProvider })
+    return new unifi.Network(definition.slug, args, { provider: unifiProvider, protect: true })
   })
 }
