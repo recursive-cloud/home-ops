@@ -21,7 +21,8 @@ const SECRET_KEY = /pass|secret|key|credential/i
 
 export interface ControllerSurvey {
   networkVersion: string | null
-  zones: { id: unknown; name: unknown }[]
+  zoneBasedFirewalling: boolean
+  zones: { id: unknown; name: unknown; networks: unknown[] }[]
   networks: {
     name: unknown
     vlan: unknown
@@ -31,19 +32,20 @@ export interface ControllerSurvey {
     ipv6PdStart: unknown
     ipv6PdStop: unknown
     purpose: unknown
-    dhcpEnabled: unknown
+    dhcpdEnabled: unknown
+    ipv6Aliases: unknown
   }[]
-  portProfiles: Record<string, unknown>[]
-  dnsRecords: {
+  portProfiles: {
+    id: unknown
     name: unknown
-    type: unknown
-    value: unknown
-    ttl: unknown
-    port: unknown
-    priority: unknown
-    weight: unknown
-    enabled: unknown
+    opMode: unknown
+    poeMode: unknown
+    isolation: unknown
+    nativeNetwork: unknown
+    taggedNetworks: unknown[]
+    dot1xCtrl: unknown
   }[]
+  dnsRecords: Record<string, unknown>[]
   siteId: string
 }
 
@@ -135,26 +137,60 @@ function trimNetwork(network: Record<string, unknown>) {
     ipv6PdStart: network.ipv6_pd_start ?? null,
     ipv6PdStop: network.ipv6_pd_stop ?? null,
     purpose: network.purpose ?? null,
-    dhcpEnabled: network.dhcp_enabled ?? null,
+    dhcpdEnabled: network.dhcpd_enabled ?? null,
+    ipv6Aliases: network.ipv6_aliases ?? null,
   }
 }
 
-function trimPortProfile(profile: Record<string, unknown>): Record<string, unknown> {
-  const { id, name, ...rest } = profile
-  return { id: id ?? null, name: name ?? null, ...rest }
+function networkNameMap(
+  networks: Record<string, unknown>[],
+  idKey: string = '_id'
+): Map<string, unknown> {
+  const map = new Map<string, unknown>()
+  for (const network of networks) {
+    const id = network[idKey]
+    if (typeof id === 'string') {
+      map.set(id, network.name ?? null)
+    }
+  }
+  return map
 }
 
-function trimDnsRecord(record: Record<string, unknown>) {
+function resolveNetworkName(
+  networkNames: Map<string, unknown>,
+  networkId: unknown
+): unknown {
+  if (typeof networkId !== 'string') {
+    return null
+  }
+  return networkNames.get(networkId) ?? null
+}
+
+function trimPortProfile(
+  profile: Record<string, unknown>,
+  networkNames: Map<string, unknown>
+) {
+  const forward = Array.isArray(profile.forward) ? profile.forward : []
   return {
-    name: record.name ?? null,
-    type: record.type ?? null,
-    value: record.value ?? null,
-    ttl: record.ttl ?? null,
-    port: record.port ?? null,
-    priority: record.priority ?? null,
-    weight: record.weight ?? null,
-    enabled: record.enabled ?? null,
+    id: profile._id ?? null,
+    name: profile.name ?? null,
+    opMode: profile.op_mode ?? null,
+    poeMode: profile.poe_mode ?? null,
+    isolation: profile.isolation ?? null,
+    nativeNetwork: resolveNetworkName(networkNames, profile.native_networkconf_id),
+    taggedNetworks: forward.map((id) => resolveNetworkName(networkNames, id)),
+    dot1xCtrl: profile.dot1x_ctrl ?? null,
   }
+}
+
+function trimDnsRecord(record: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (key !== 'metadata') {
+      out[key] = value
+    }
+  }
+  return out
 }
 
 export async function surveyController(): Promise<ControllerSurvey> {
@@ -172,31 +208,54 @@ export async function surveyController(): Promise<ControllerSurvey> {
   }
   const siteId = site.id
 
-  const [info, zonesResponse, portProfilesResponse, networksResponse, dnsRecordsResponse] =
-    await Promise.all([
-      getJson<InfoResponse>(apiUrl, apiKey, '/proxy/network/integration/v1/info'),
-      getJson<ListResponse>(
-        apiUrl,
-        apiKey,
-        `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/zones`
-      ),
-      getJson<ListResponse>(
-        apiUrl,
-        apiKey,
-        `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/port-profiles`
-      ),
-      getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/networkconf'),
-      getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/dnsrecord'),
-    ])
+  const [
+    info,
+    zonesResponse,
+    portProfilesResponse,
+    networksResponse,
+    integrationNetworksResponse,
+    dnsRecordsResponse,
+  ] = await Promise.all([
+    getJson<InfoResponse>(apiUrl, apiKey, '/proxy/network/integration/v1/info'),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/zones`
+    ),
+    getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/portconf'),
+    getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/networkconf'),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/networks?limit=200`
+    ),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/dns/policies?limit=200`
+    ),
+  ])
+
+  const networkRecords = records(networksResponse)
+  const networkNames = networkNameMap(networkRecords)
+  const zoneNetworkNames = networkNameMap(records(integrationNetworksResponse), 'id')
+  const zoneRecords = records(zonesResponse)
 
   return {
     networkVersion: info.applicationVersion ?? null,
-    zones: records(zonesResponse).map((zone) => ({
-      id: zone.id ?? null,
-      name: zone.name ?? null,
-    })),
-    networks: records(networksResponse).map(trimNetwork),
-    portProfiles: records(portProfilesResponse).map(trimPortProfile),
+    zoneBasedFirewalling: zoneRecords.length > 0,
+    zones: zoneRecords.map((zone) => {
+      const networkIds = Array.isArray(zone.networkIds) ? zone.networkIds : []
+      return {
+        id: zone.id ?? null,
+        name: zone.name ?? null,
+        networks: networkIds.map((id) => resolveNetworkName(zoneNetworkNames, id)),
+      }
+    }),
+    networks: networkRecords.map(trimNetwork),
+    portProfiles: records(portProfilesResponse).map((profile) =>
+      trimPortProfile(profile, networkNames)
+    ),
     dnsRecords: records(dnsRecordsResponse).map(trimDnsRecord),
     siteId,
   }
