@@ -28,3 +28,8 @@ environments:
     deployment_branch_policy: protected
   portainer-preview:
     can_admins_bypass: true
+  unifi-deploy:
+    can_admins_bypass: true
+    deployment_branch_policy: protected
+  unifi-preview:
+    can_admins_bypass: true
