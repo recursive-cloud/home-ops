@@ -24,6 +24,45 @@ The Pulumi ESC environment `homelab/unifi` supplies the credentials and endpoint
 
 The UniFi provider reads `UNIFI_API` and `UNIFI_API_KEY` from the environment, so no Pulumi config keys are required. The provider and the survey skip TLS certificate verification (self-signed controller certificate).
 
+## Adopted networks
+
+The seven networks MGMT, HOME, IOT-INTERNET, CCTV, INFRA, STORAGE and WORK are declared in `src/networks.ts` from a seven-entry config list driving a loop. REC-91's 2026-12-15 ruling keeps networks as data, not hand-written blocks.
+
+VLAN IDs, IPv4 prefixes and IPv6 ULAs resolve from NetBox at preview/up time (ADR 0007). The program cross-checks them against the controller survey at preview for gateway-first subnet form, VLAN ID, IPv6 mode and ULA alias, and fails the preview on any mismatch. The repository holds no hand-copied subnet, VLAN or ULA value. DHCP ranges, DNS and router-advertisement lifetimes are live-controller parity values recorded from the imported state. The config names zones but does not create them; REC-92 owns zones, and default zone-based firewalling is out of scope here.
+
+### Adoption method
+
+Each network was adopted with `pulumi import` into state on 2026-12-17 with zero-diff parity: `pulumi preview` and `pulumi preview --refresh` show no changes. The imported resources are protected (`protect: true`); changing them later needs `pulumi state unprotect` first.
+
+### Parity corrections
+
+These values were recorded from the live controller at import as parity inputs. Do not copy them to new networks.
+
+| Network | Recorded values |
+| --- | --- |
+| MGMT, HOME, INFRA | DHCP range `.192` to `.223` of the subnet; domain names `mgmt.gunzy.xyz`, `home.gunzy.xyz`, `services.gunzy.xyz`; `ipv6RaEnable: true`; `ipv6RaValidLifetime: 0` |
+| IOT-INTERNET | DHCP range `.192` to `.223` of the subnet; `ipv6RaEnable: true`; `ipv6RaValidLifetime: 0` |
+| WORK | DHCP range `.192` to `.223` of the subnet; domain name `work.gunzy.xyz`; `dhcpDns` `9.9.9.9`, `149.112.112.112`; `dhcpV6Dns` `2620:fe::fe`, `2620:fe::9`; `dhcpV6DnsAuto: false`; `dhcpV6Lease: 0`; `ipv6RaEnable: true`; `ipv6RaPreferredLifetime: 0`; `ipv6RaValidLifetime: 0` |
+| CCTV | DHCP range `.192` to `.223` of the subnet; `dhcpV6DnsAuto: false`; `dhcpV6Lease: 0`; `ipv6RaPreferredLifetime: 0`; `ipv6RaValidLifetime: 0` |
+| STORAGE | DHCP range `.6` to `.254`; `internetAccessEnabled: false`; `networkIsolationEnabled: true`; `dhcpV6DnsAuto: false`; `dhcpV6Lease: 0`; `ipv6RaEnable: true`; `ipv6RaPreferredLifetime: 0`; `ipv6RaValidLifetime: 0` |
+
+STORAGE has no per-network `dhcpEnabled` field in the config list. The loop sets `dhcpEnabled` from the survey's `dhcpdEnabled` for every network, so STORAGE is declared with `dhcpEnabled: false`.
+
+NetBox prefixes are network-first, such as `192.168.10.0/24`. The code derives the controller's gateway-first form `192.168.10.1/24` and fails the preview unless it matches the survey's `ipSubnet`.
+
+The DHCP endpoints and DNS values in the parity table are absolute addresses copied from the live controller. Renumbering a VLAN in NetBox and the controller requires editing the matching `liveParity` entry in `src/networks.ts` in the same change. The NetBox/controller cross-checks still pass after a renumber; the preview is what exposes the stale range.
+
+### NetBox versus controller mismatch
+
+- CCTV: NetBox assigns ULA `fd00:0:0:120::/64` to the CCTV VLAN, and the controller has no IPv6 on CCTV. Declaring the ULA would be a live change, out of scope here. CCTV is declared without IPv6, and the code guards the mismatch with `ipv6KnownMismatch`. Revisit with REC-92 or an operator decision.
+
+### Naming and unmanaged objects
+
+- The REC-91 issue table called MGMT "native"; NetBox has prefix `192.168.10.0/24` and the controller `ipSubnet` is `192.168.10.1/24`, both at VLAN 10. MGMT is adopted at VLAN 10.
+- The controller network object on VLAN 100 is named IOT-INTERNET; REC-94 retires IOT-LOCAL. The Pulumi resource slug is `iot`, so a later controller-object rename does not rename the resource.
+- UniFi Network 11 auto-created six zones, listed in the Controller survey's Zones table; this program does not manage them. They stay unmanaged here; REC-92 will declare zones and policies.
+- The provider has no field for the controller's `ipv6_aliases`, so the NetBox ULA is resolved and asserted against the controller survey instead of declared. That assertion is the NetBox-to-controller ULA drift check.
+
 ## Controller survey
 
 This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007). The preview therefore fails when the controller is unreachable, in addition to the accepted Netbox dependency from ADR 0007.
