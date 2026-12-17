@@ -30,7 +30,7 @@ See the [Truenas README](./management/truenas/README.md) for details on the True
 
 [![Portainer Deployment](https://img.shields.io/github/deployments/recursive-cloud/home-ops/portainer-deploy?style=for-the-badge&logo=githubactions&logoColor=white&label=Portainer)](https://github.com/recursive-cloud/home-ops/deployments/portainer-deploy)
 
-Portainer BE is used to manage the management plane services on TrueNAS Scale. See the [Portainer README](./management/portainer/README.md) for details on how Portainer stacks are managed using Pulumi.
+Portainer BE is used to manage the management plane services on TrueNAS Scale. See the [Portainer README](./management/portainer/README.md) for details on how Portainer stacks are managed using Pulumi. Home Assistant is reachable directly on the IOT network (`iot-ia`) at `192.168.100.224`.
 
 The netbox stack exposes the inventory to agents through a read-only Netbox MCP server at `netbox-mcp.<base-domain>` with bearer-token authentication. See the [Portainer README](./management/portainer/README.md#netbox-mcp-server-netbox-stack) for client setup and credentials.
 
