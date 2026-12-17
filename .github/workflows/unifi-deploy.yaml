@@ -1,0 +1,30 @@
+name: UniFi Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "management/unifi/**"
+      - "mise.toml"
+      - ".github/workflows/unifi-deploy.yaml"
+      - ".github/workflows/deploy-stack.yaml"
+
+concurrency:
+  group: "pulumi-unifi-main"
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read # required for checkout
+  id-token: write # required to request id-token for OIDC authentication
+
+jobs:
+  main:
+    name: unifi
+    uses: ./.github/workflows/deploy-stack.yaml
+    secrets: inherit
+    with:
+      project-name: "unifi"
+      project-parent-path: "./management"
+      stack-name: "main"

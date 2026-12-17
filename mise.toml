@@ -12,6 +12,7 @@ config_roots = [
     "management/cloudflare",
     "management/truenas",
     "management/portainer",
+    "management/unifi",
 ]
 
 [tasks.install-hooks]

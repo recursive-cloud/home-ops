@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // The local managed service and the autonomous Paseo launcher supply
+  // NETBOX_MCP_URL and NETBOX_MCP_TOKEN. No secret belongs in this file.
+  "mcp": {
+    "servers": {
+      "netbox": {
+        "type": "remote",
+        "url": "{env:NETBOX_MCP_URL}",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:NETBOX_MCP_TOKEN}"
+        }
+      }
+    }
+  }
+}

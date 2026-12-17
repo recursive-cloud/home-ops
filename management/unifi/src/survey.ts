@@ -1,0 +1,262 @@
+import * as https from 'node:https'
+
+interface Site {
+  id?: string
+  name?: string
+  internalReference?: string
+  internal_reference?: string
+  reference?: string
+  [key: string]: unknown
+}
+
+interface InfoResponse {
+  applicationVersion?: string
+}
+
+interface ListResponse {
+  data?: Record<string, unknown>[]
+}
+
+const SECRET_KEY = /pass|secret|key|credential/i
+
+export interface ControllerSurvey {
+  networkVersion: string | null
+  zoneBasedFirewalling: boolean
+  zones: { id: unknown; name: unknown; networks: unknown[] }[]
+  networks: {
+    name: unknown
+    vlan: unknown
+    ipSubnet: unknown
+    ipv6InterfaceType: unknown
+    ipv6StaticSubnet: unknown
+    ipv6PdStart: unknown
+    ipv6PdStop: unknown
+    purpose: unknown
+    dhcpdEnabled: unknown
+    ipv6Aliases: unknown
+  }[]
+  portProfiles: {
+    id: unknown
+    name: unknown
+    opMode: unknown
+    poeMode: unknown
+    isolation: unknown
+    nativeNetwork: unknown
+    taggedNetworks: unknown[]
+    dot1xCtrl: unknown
+  }[]
+  dnsRecords: Record<string, unknown>[]
+  siteId: string
+}
+
+function stripSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripSecrets)
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      if (SECRET_KEY.test(key)) {
+        continue
+      }
+      out[key] = stripSecrets(nested)
+    }
+    return out
+  }
+  return value
+}
+
+function requireUnifiEnv(): { apiUrl: string; apiKey: string } {
+  const missing = ['UNIFI_API', 'UNIFI_API_KEY'].filter((name) => !process.env[name])
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required UniFi environment variables: ${missing.join(', ')} (provided by the Pulumi ESC environment homelab/unifi)`
+    )
+  }
+  return {
+    apiUrl: (process.env.UNIFI_API as string).replace(/\/+$/, ''),
+    apiKey: process.env.UNIFI_API_KEY as string,
+  }
+}
+
+function getJson<T>(apiUrl: string, apiKey: string, path: string): Promise<T> {
+  const url = `${apiUrl}${path}`
+  return new Promise((resolve, reject) => {
+    const request = https.get(
+      url,
+      {
+        headers: {
+          'X-API-KEY': apiKey,
+          Accept: 'application/json',
+        },
+        rejectUnauthorized: false,
+      },
+      (response) => {
+        const chunks: Buffer[] = []
+        response.on('data', (chunk: Buffer) => chunks.push(chunk))
+        response.on('end', () => {
+          const status = response.statusCode ?? 0
+          if (status < 200 || status >= 300) {
+            reject(new Error(`UniFi controller GET ${url} failed with status ${status}`))
+            return
+          }
+          try {
+            const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+            resolve(stripSecrets(parsed) as T)
+          } catch (error) {
+            reject(
+              new Error(
+                `UniFi controller GET ${url} returned invalid JSON: ${(error as Error).message}`
+              )
+            )
+          }
+        })
+      }
+    )
+    request.on('error', reject)
+  })
+}
+
+function isDefaultSite(site: Site): boolean {
+  return [site.internalReference, site.internal_reference, site.reference, site.name].some(
+    (value) => typeof value === 'string' && value.toLowerCase() === 'default'
+  )
+}
+
+function records(response: ListResponse): Record<string, unknown>[] {
+  return response.data ?? []
+}
+
+function trimNetwork(network: Record<string, unknown>) {
+  return {
+    name: network.name ?? null,
+    vlan: network.vlan ?? null,
+    ipSubnet: network.ip_subnet ?? null,
+    ipv6InterfaceType: network.ipv6_interface_type ?? null,
+    ipv6StaticSubnet: network.ipv6_static_subnet ?? null,
+    ipv6PdStart: network.ipv6_pd_start ?? null,
+    ipv6PdStop: network.ipv6_pd_stop ?? null,
+    purpose: network.purpose ?? null,
+    dhcpdEnabled: network.dhcpd_enabled ?? null,
+    ipv6Aliases: network.ipv6_aliases ?? null,
+  }
+}
+
+function networkNameMap(
+  networks: Record<string, unknown>[],
+  idKey: string = '_id'
+): Map<string, unknown> {
+  const map = new Map<string, unknown>()
+  for (const network of networks) {
+    const id = network[idKey]
+    if (typeof id === 'string') {
+      map.set(id, network.name ?? null)
+    }
+  }
+  return map
+}
+
+function resolveNetworkName(
+  networkNames: Map<string, unknown>,
+  networkId: unknown
+): unknown {
+  if (typeof networkId !== 'string') {
+    return null
+  }
+  return networkNames.get(networkId) ?? null
+}
+
+function trimPortProfile(
+  profile: Record<string, unknown>,
+  networkNames: Map<string, unknown>
+) {
+  const forward = Array.isArray(profile.forward) ? profile.forward : []
+  return {
+    id: profile._id ?? null,
+    name: profile.name ?? null,
+    opMode: profile.op_mode ?? null,
+    poeMode: profile.poe_mode ?? null,
+    isolation: profile.isolation ?? null,
+    nativeNetwork: resolveNetworkName(networkNames, profile.native_networkconf_id),
+    taggedNetworks: forward.map((id) => resolveNetworkName(networkNames, id)),
+    dot1xCtrl: profile.dot1x_ctrl ?? null,
+  }
+}
+
+function trimDnsRecord(record: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (key !== 'metadata') {
+      out[key] = value
+    }
+  }
+  return out
+}
+
+export async function surveyController(): Promise<ControllerSurvey> {
+  const { apiUrl, apiKey } = requireUnifiEnv()
+
+  const sitesResponse = await getJson<{ data?: Site[] }>(
+    apiUrl,
+    apiKey,
+    '/proxy/network/integration/v1/sites'
+  )
+  const sites = sitesResponse.data ?? []
+  const site = sites.find(isDefaultSite) ?? sites[0]
+  if (!site?.id) {
+    throw new Error('UniFi controller returned no sites')
+  }
+  const siteId = site.id
+
+  const [
+    info,
+    zonesResponse,
+    portProfilesResponse,
+    networksResponse,
+    integrationNetworksResponse,
+    dnsRecordsResponse,
+  ] = await Promise.all([
+    getJson<InfoResponse>(apiUrl, apiKey, '/proxy/network/integration/v1/info'),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/zones`
+    ),
+    getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/portconf'),
+    getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/networkconf'),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/networks?limit=200`
+    ),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/dns/policies?limit=200`
+    ),
+  ])
+
+  const networkRecords = records(networksResponse)
+  const networkNames = networkNameMap(networkRecords)
+  const zoneNetworkNames = networkNameMap(records(integrationNetworksResponse), 'id')
+  const zoneRecords = records(zonesResponse)
+
+  return {
+    networkVersion: info.applicationVersion ?? null,
+    zoneBasedFirewalling: zoneRecords.length > 0,
+    zones: zoneRecords.map((zone) => {
+      const networkIds = Array.isArray(zone.networkIds) ? zone.networkIds : []
+      return {
+        id: zone.id ?? null,
+        name: zone.name ?? null,
+        networks: networkIds.map((id) => resolveNetworkName(zoneNetworkNames, id)),
+      }
+    }),
+    networks: networkRecords.map(trimNetwork),
+    portProfiles: records(portProfilesResponse).map((profile) =>
+      trimPortProfile(profile, networkNames)
+    ),
+    dnsRecords: records(dnsRecordsResponse).map(trimDnsRecord),
+    siteId,
+  }
+}
