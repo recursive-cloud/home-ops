@@ -693,7 +693,7 @@ The netbox stack includes a `netbox-mcp` service (the mhajder/netbox-mcp Model C
 
 ### Importing DNS records from Unifi
 
-DNS records are managed through the UniFi provider, migrating from the locally bridged `@pulumi/unifi` SDK to the [`@pulumiverse/unifi`](https://www.npmjs.com/package/@pulumiverse/unifi) npm package ([ADR 0006](../../docs/adr/0006-unifi-subproject-partition.md)).
+DNS records are managed through the UniFi provider, being migrated from the locally bridged `@pulumi/unifi` SDK to the [`@pulumiverse/unifi`](https://www.npmjs.com/package/@pulumiverse/unifi) npm package ([ADR 0006](../../docs/adr/0006-unifi-subproject-partition.md)).
 
 If there is a DNS record that is already created in Unifi, you can import it into Pulumi to manage it going forward.
 
