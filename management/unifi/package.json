@@ -9,7 +9,7 @@
         "typescript-eslint": "8.68.0"
     },
     "dependencies": {
-        "@pulumi/pulumi": "3.254.0",
+        "@pulumi/pulumi": "3.280.0",
         "@pulumiverse/unifi": "0.3.1",
         "@types/node": "24.13.3",
         "typescript": "5.9.3"
