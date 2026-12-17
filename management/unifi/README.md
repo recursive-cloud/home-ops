@@ -50,6 +50,8 @@ STORAGE has no per-network `dhcpEnabled` field in the config list. The loop sets
 
 NetBox prefixes are network-first, such as `192.168.10.0/24`. The code derives the controller's gateway-first form `192.168.10.1/24` and fails the preview unless it matches the survey's `ipSubnet`.
 
+The DHCP endpoints and DNS values in the parity table are absolute addresses copied from the live controller. Renumbering a VLAN in NetBox and the controller requires editing the matching `liveParity` entry in `src/networks.ts` in the same change. The NetBox/controller cross-checks still pass after a renumber; the preview is what exposes the stale range.
+
 ### NetBox versus controller mismatch
 
 - CCTV: NetBox assigns ULA `fd00:0:0:120::/64` to the CCTV VLAN, and the controller has no IPv6 on CCTV. Declaring the ULA would be a live change, out of scope here. CCTV is declared without IPv6, and the code guards the mismatch with `ipv6KnownMismatch`. Revisit with REC-92 or an operator decision.

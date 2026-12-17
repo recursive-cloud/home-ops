@@ -9,6 +9,8 @@ import { resolveNetboxNetwork, type NetboxNetworks } from './netbox'
  * imported networks preview with zero changes. Optional+Computed sticky fields
  * (firewall zone, IPv6 PD interface/range, RA priority, DHCPv6 range, site) are
  * deliberately omitted: the provider preserves their live values when unset.
+ * The DHCP and DNS endpoints are absolute addresses copied from the live
+ * controller; update them in the same change as a VLAN renumber.
  */
 interface NetworkLiveParity {
   dhcpStart: string
