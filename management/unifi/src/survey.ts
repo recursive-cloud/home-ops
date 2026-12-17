@@ -45,6 +45,18 @@ export interface ControllerSurvey {
     taggedNetworks: unknown[]
     dot1xCtrl: unknown
   }[]
+  policies: {
+    name: unknown
+    enabled: unknown
+    action: unknown
+    allowReturnTraffic: unknown
+    sourceZoneName: unknown
+    destinationZoneName: unknown
+    destinationPorts: number[]
+    loggingEnabled: unknown
+    protocolName: unknown
+    origin: unknown
+  }[]
   dnsRecords: Record<string, unknown>[]
   siteId: string
 }
@@ -156,11 +168,17 @@ function networkNameMap(
   return map
 }
 
-function resolveNetworkName(networkNames: Map<string, unknown>, networkId: unknown): unknown {
-  if (typeof networkId !== 'string') {
+function resolveName(names: Map<string, unknown>, id: unknown): unknown {
+  if (typeof id !== 'string') {
     return null
   }
-  return networkNames.get(networkId) ?? null
+  return names.get(id) ?? null
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
 }
 
 function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<string, unknown>) {
@@ -171,9 +189,44 @@ function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<str
     opMode: profile.op_mode ?? null,
     poeMode: profile.poe_mode ?? null,
     isolation: profile.isolation ?? null,
-    nativeNetwork: resolveNetworkName(networkNames, profile.native_networkconf_id),
-    taggedNetworks: forward.map((id) => resolveNetworkName(networkNames, id)),
+    nativeNetwork: resolveName(networkNames, profile.native_networkconf_id),
+    taggedNetworks: forward.map((id) => resolveName(networkNames, id)),
     dot1xCtrl: profile.dot1x_ctrl ?? null,
+  }
+}
+
+function trimPolicy(policy: Record<string, unknown>, zoneNames: Map<string, unknown>) {
+  const action = asRecord(policy.action)
+  const source = asRecord(policy.source)
+  const destination = asRecord(policy.destination)
+  const trafficFilter = asRecord(destination.trafficFilter)
+  const portFilter = asRecord(trafficFilter.portFilter)
+  const portItems = Array.isArray(portFilter.items) ? portFilter.items : []
+  const destinationPorts =
+    trafficFilter.type === 'PORT'
+      ? portItems
+          .map((item) => Number(asRecord(item).value))
+          .filter((port) => Number.isFinite(port))
+      : []
+  const metadata = asRecord(policy.metadata)
+  const protocolFilter = asRecord(asRecord(policy.ipProtocolScope).protocolFilter)
+  let protocolName: unknown = 'ALL'
+  if (protocolFilter.type === 'PRESET') {
+    protocolName = asRecord(protocolFilter.preset).name ?? 'ALL'
+  } else if (protocolFilter.type === 'NAMED_PROTOCOL') {
+    protocolName = asRecord(protocolFilter.protocol).name ?? 'ALL'
+  }
+  return {
+    name: policy.name ?? null,
+    enabled: policy.enabled ?? null,
+    action: action.type ?? null,
+    allowReturnTraffic: action.allowReturnTraffic ?? false,
+    sourceZoneName: resolveName(zoneNames, source.zoneId),
+    destinationZoneName: resolveName(zoneNames, destination.zoneId),
+    destinationPorts,
+    loggingEnabled: policy.loggingEnabled ?? null,
+    protocolName,
+    origin: metadata.origin ?? null,
   }
 }
 
@@ -205,6 +258,7 @@ export async function surveyController(): Promise<ControllerSurvey> {
   const [
     info,
     zonesResponse,
+    policiesResponse,
     portProfilesResponse,
     networksResponse,
     integrationNetworksResponse,
@@ -215,6 +269,11 @@ export async function surveyController(): Promise<ControllerSurvey> {
       apiUrl,
       apiKey,
       `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/zones`
+    ),
+    getJson<ListResponse>(
+      apiUrl,
+      apiKey,
+      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/policies?limit=1000`
     ),
     getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/portconf'),
     getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/networkconf'),
@@ -234,6 +293,7 @@ export async function surveyController(): Promise<ControllerSurvey> {
   const networkNames = networkNameMap(networkRecords)
   const zoneNetworkNames = networkNameMap(records(integrationNetworksResponse), 'id')
   const zoneRecords = records(zonesResponse)
+  const zoneNames = networkNameMap(zoneRecords, 'id')
 
   return {
     networkVersion: info.applicationVersion ?? null,
@@ -243,13 +303,14 @@ export async function surveyController(): Promise<ControllerSurvey> {
       return {
         id: zone.id ?? null,
         name: zone.name ?? null,
-        networks: networkIds.map((id) => resolveNetworkName(zoneNetworkNames, id)),
+        networks: networkIds.map((id) => resolveName(zoneNetworkNames, id)),
       }
     }),
     networks: networkRecords.map(trimNetwork),
     portProfiles: records(portProfilesResponse).map((profile) =>
       trimPortProfile(profile, networkNames)
     ),
+    policies: records(policiesResponse).map((policy) => trimPolicy(policy, zoneNames)),
     dnsRecords: records(dnsRecordsResponse).map(trimDnsRecord),
     siteId,
   }

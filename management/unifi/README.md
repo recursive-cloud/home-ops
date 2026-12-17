@@ -54,7 +54,7 @@ The DHCP endpoints and DNS values in the parity table are absolute addresses cop
 
 ### NetBox versus controller mismatch
 
-- CCTV: NetBox assigns ULA `fd00:0:0:120::/64` to the CCTV VLAN, and the controller has no IPv6 on CCTV. Declaring the ULA would be a live change, out of scope here. CCTV is declared without IPv6, and the code guards the mismatch with `ipv6KnownMismatch`. Revisit with REC-92 or an operator decision.
+On 2026-12-17 (REC-92 run) NetBox removed the CCTV ULA `fd00:0:0:120::/64` from the CCTV VLAN. NetBox and the controller now agree that CCTV has no IPv6. The REC-91 `ipv6KnownMismatch` guard was retired; the generic guard that fails the preview when an `ipv6: 'none'` network gains a NetBox ULA covers CCTV.
 
 ### Naming and unmanaged objects
 
