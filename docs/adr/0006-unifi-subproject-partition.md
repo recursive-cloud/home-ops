@@ -19,4 +19,4 @@ The UniFi controller (UCG Max at 192.168.1.1) is today touched from `management/
 
 ## Consequences
 
-A second Pulumi stack and CI pair (`unifi-preview` / `unifi-deploy`) exists. Controller access is shared config, but each subproject manages disjoint resource kinds. Portainer switching its import from the local bridge to the npm package is a separate change that must show zero resource replacements in preview.
+A second Pulumi stack and CI pair (`unifi-preview` / `unifi-deploy`) exists. Controller access is shared config, but each subproject manages disjoint resource kinds. Controller access uses the API key over HTTPS with TLS verification disabled, because the UCG Max serves a self-signed certificate (`allowInsecure: true` on the provider and the survey's HTTPS client). Portainer switching its import from the local bridge to the npm package is a separate change that must show zero resource replacements in preview.

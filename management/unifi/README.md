@@ -22,11 +22,11 @@ The Pulumi ESC environment `homelab/unifi` supplies the credentials and endpoint
 - `NETBOX_URL`: NetBox base URL (for example `https://netbox.gunzy.xyz`)
 - `NETBOX_TOKEN`: Read-only NetBox API token
 
-The UniFi provider reads `UNIFI_API` and `UNIFI_API_KEY` from the environment, so no Pulumi config keys are required.
+The UniFi provider reads `UNIFI_API` and `UNIFI_API_KEY` from the environment, so no Pulumi config keys are required. The provider and the survey skip TLS certificate verification (self-signed controller certificate).
 
 ## Controller survey
 
-This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007).
+This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007). The preview therefore fails when the controller is unreachable, in addition to the accepted Netbox dependency from ADR 0007.
 
 ### Network version
 
