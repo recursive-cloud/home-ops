@@ -107,6 +107,8 @@ Merging deploys the stack non-interactively through CI. In one apply the seven z
 
 The `controllerSurvey` stack output lists the zones and policies, so a post-deploy preview verifies the controller holds the ruled set; the guards in `src/zones.ts` fail the preview otherwise.
 
+The preview fails when the controller holds a firewall policy outside the ruled matrix; the guard fails closed, so an off-matrix policy cannot persist silently. To recover, delete the policy in the controller UI or declare it in `policyMatrix` in `src/zones.ts`.
+
 ## Controller survey
 
 This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The recorded baseline predates REC-92's zone declaration; a preview after the zones apply also lists the seven declared zones in the output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007). The preview therefore fails when the controller is unreachable, in addition to the accepted Netbox dependency from ADR 0007.
