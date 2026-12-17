@@ -40,6 +40,69 @@ url = "https://nodejs.org/dist/v24.20.0/node-v24.20.0-darwin-x64.tar.gz"
 checksum = "sha256:6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba"
 url = "https://nodejs.org/dist/v24.20.0/node-v24.20.0-win-x64.zip"
 
+[[tools."aqua:oxc-project/oxc/oxfmt"]]
+version = "oxfmt_v0.83.0"
+backend = "aqua:oxc-project/oxc/oxfmt"
+
+[tools."aqua:oxc-project/oxc/oxfmt"."platforms.linux-arm64"]
+checksum = "sha256:2923e62a77b3d07ce23c4c5e7f41a8c2f5dcc6334eea2847040cebf7901dbcde"
+url = "https://github.com/oxc-project/oxc/releases/download/oxfmt_v0.83.0/oxfmt-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/oxc-project/oxc/releases/assets/879562087"
+
+[tools."aqua:oxc-project/oxc/oxfmt"."platforms.linux-x64"]
+checksum = "sha256:fe59ef8624aa2337d07c05469e1d19143d42a4b014a19d8088ff846c086a875c"
+url = "https://github.com/oxc-project/oxc/releases/download/oxfmt_v0.83.0/oxfmt-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/oxc-project/oxc/releases/assets/879562333"
+
+[tools."aqua:oxc-project/oxc/oxfmt"."platforms.macos-arm64"]
+checksum = "sha256:7586663017faa8b9183e867aeaf9641294131ecca81441b9fce422df06d9d03d"
+url = "https://github.com/oxc-project/oxc/releases/download/oxfmt_v0.83.0/oxfmt-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/oxc-project/oxc/releases/assets/879562084"
+
+[tools."aqua:oxc-project/oxc/oxfmt"."platforms.macos-x64"]
+checksum = "sha256:182849768980b02e9e544eb5dd263f465ea3cd87579345906eb3db2c7b83bb55"
+url = "https://github.com/oxc-project/oxc/releases/download/oxfmt_v0.83.0/oxfmt-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/oxc-project/oxc/releases/assets/879562270"
+
+[tools."aqua:oxc-project/oxc/oxfmt"."platforms.windows-x64"]
+checksum = "sha256:715a0593a448c68d691120bf3f644d0aa12ba27985e4816730e53bf48714a3fd"
+url = "https://github.com/oxc-project/oxc/releases/download/oxfmt_v0.83.0/oxfmt-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/oxc-project/oxc/releases/assets/879562271"
+
+[[tools."aqua:evilmartians/lefthook"]]
+version = "v2.3.3"
+backend = "aqua:evilmartians/lefthook"
+
+[tools."aqua:evilmartians/lefthook"."platforms.linux-arm64"]
+checksum = "sha256:fe05b520e4f56b548d11c628d3b6d10728d2f685e9f14456ee0d0e5e2de2b967"
+url = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_Linux_aarch64.gz"
+url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/878352004"
+provenance = "github-attestations"
+
+[tools."aqua:evilmartians/lefthook"."platforms.linux-x64"]
+checksum = "sha256:bea48e8c288466c8cd8a4dfbda120ccbab011c69d1b567f799f9f439f1df62f8"
+url = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_Linux_x86_64.gz"
+url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/878351916"
+provenance = "github-attestations"
+
+[tools."aqua:evilmartians/lefthook"."platforms.macos-arm64"]
+checksum = "sha256:7263bd64b50c92107b132bce734b365318ac87cdfa6d020b471795fd99c0bbfd"
+url = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_MacOS_arm64.gz"
+url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/878351725"
+provenance = "github-attestations"
+
+[tools."aqua:evilmartians/lefthook"."platforms.macos-x64"]
+checksum = "sha256:1396dee8c16e67812cbded4ccb32c93798fe22d0e067ee801af2932f89b3ff3e"
+url = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_MacOS_x86_64.gz"
+url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/878351759"
+provenance = "github-attestations"
+
+[tools."aqua:evilmartians/lefthook"."platforms.windows-x64"]
+checksum = "sha256:a6fccfa540d661f9e7f494fb547e37a432de717045d800fd802ddfc29ee113b9"
+url = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_Windows_x86_64.gz"
+url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/878351912"
+provenance = "github-attestations"
+
 [[tools.pipx]]
 version = "1.16.3"
 backend = "aqua:pypa/pipx"

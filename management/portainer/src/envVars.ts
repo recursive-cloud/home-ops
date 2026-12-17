@@ -179,47 +179,49 @@ export function createEnvVars(
   envVars: EnvVarDefinition[],
   parent: pulumi.ComponentResource
 ): portainer.types.input.StackEnv[] {
-  return envVars.map((envVar) => {
-    switch (envVar.type) {
-      case 'config':
-      case 'secret':
-        return {
-          name: envVar.name,
-          value: envVar.value,
-        }
-      case 'generated-password':
-        const password = new random.RandomPassword(
-          `random-password-${stackName}-${envVar.key}`,
-          {
-            length: envVar.length,
-            special: envVar.special,
-            number: envVar.numeric,
-            lower: envVar.lower,
-            upper: envVar.upper,
-          },
-          { parent: parent, protect: true }
-        )
-        return {
-          name: envVar.name,
-          value: password.result,
-        }
-      case 'generated-base64-bytes':
-        const bytes = new random.RandomBytes(
-          `random-bytes-${stackName}-${envVar.key}`,
-          {
-            length: envVar.length,
-          },
-          { parent: parent, protect: true }
-        )
-        return {
-          name: envVar.name,
-          value: bytes.base64,
-        }
-    }
-  }).map((envVar) => {
-    return {
-      ...envVar,
-      value: pulumi.output(envVar.value).apply((value) => value.replace('\n', '\\n'))
-    }
-  })
+  return envVars
+    .map((envVar) => {
+      switch (envVar.type) {
+        case 'config':
+        case 'secret':
+          return {
+            name: envVar.name,
+            value: envVar.value,
+          }
+        case 'generated-password':
+          const password = new random.RandomPassword(
+            `random-password-${stackName}-${envVar.key}`,
+            {
+              length: envVar.length,
+              special: envVar.special,
+              number: envVar.numeric,
+              lower: envVar.lower,
+              upper: envVar.upper,
+            },
+            { parent: parent, protect: true }
+          )
+          return {
+            name: envVar.name,
+            value: password.result,
+          }
+        case 'generated-base64-bytes':
+          const bytes = new random.RandomBytes(
+            `random-bytes-${stackName}-${envVar.key}`,
+            {
+              length: envVar.length,
+            },
+            { parent: parent, protect: true }
+          )
+          return {
+            name: envVar.name,
+            value: bytes.base64,
+          }
+      }
+    })
+    .map((envVar) => {
+      return {
+        ...envVar,
+        value: pulumi.output(envVar.value).apply((value) => value.replace('\n', '\\n')),
+      }
+    })
 }

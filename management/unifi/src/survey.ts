@@ -156,20 +156,14 @@ function networkNameMap(
   return map
 }
 
-function resolveNetworkName(
-  networkNames: Map<string, unknown>,
-  networkId: unknown
-): unknown {
+function resolveNetworkName(networkNames: Map<string, unknown>, networkId: unknown): unknown {
   if (typeof networkId !== 'string') {
     return null
   }
   return networkNames.get(networkId) ?? null
 }
 
-function trimPortProfile(
-  profile: Record<string, unknown>,
-  networkNames: Map<string, unknown>
-) {
+function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<string, unknown>) {
   const forward = Array.isArray(profile.forward) ? profile.forward : []
   return {
     id: profile._id ?? null,

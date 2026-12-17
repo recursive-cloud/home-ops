@@ -311,10 +311,7 @@ const service = z
     logging: z
       .object({
         driver: z.string().optional().describe('Logging driver to use'),
-        options: z
-          .record(z.string(), stringOrNumber)
-          .optional()
-          .describe('Log driver options'),
+        options: z.record(z.string(), stringOrNumber).optional().describe('Log driver options'),
       })
       .optional()
       .describe('Control how logging is handled for the container'),

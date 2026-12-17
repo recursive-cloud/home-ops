@@ -51,6 +51,12 @@ See the [Cloudflare README](./management/cloudflare/README.md) for details on ho
 
 See the [Tailscale README](./management/tailscale/README.md) for details on how I have configured my Tailscale tailnet so far. Currently Tailscale configuration is managed via click-ops in the Tailscale admin console, but eventually Tailscale ACLs, DNS settings, and other configurations will be managed via Pulumi as code.
 
+## Tooling
+
+The toolchain is mise-managed at the repository root; run `mise install` after cloning. `oxfmt` (mise tool) formats TypeScript repo-wide using the root `.oxfmtrc.json`; check with `oxfmt --check` and fix with `oxfmt`.
+
+Git hooks use lefthook (mise tool): run `mise run install-hooks` once after cloning to install the pre-commit hook that formats staged TypeScript files. Pull requests run the lint workflow, which checks formatting with `oxfmt --check` and runs eslint per subproject.
+
 ## Plans
 
 - Run Portainer BE on TrueNAS Scale for management services

@@ -1,0 +1,7 @@
+# https://lefthook.dev — formats staged TypeScript with oxfmt (mise tool) before commit.
+pre-commit:
+  commands:
+    format:
+      glob: "*.{ts,tsx,mts,cts}"
+      run: oxfmt --write {staged_files}
+      stage_fixed: true
