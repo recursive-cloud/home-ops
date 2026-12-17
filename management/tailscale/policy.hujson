@@ -10,6 +10,8 @@
     "tag:exit-node": ["tag:host-museum"],
     // Github Actions for Portainer
     "tag:github-actions-portainer": [],
+    // Github Actions for UniFi
+    "tag:github-actions-unifi": [],
     // JetKVM
     "tag:jetkvm": [],
   },
@@ -30,6 +32,10 @@
       // Portainer on Truenas
       "add 192.168.10.64",
     ],
+    "ipset:service-netbox": [
+      // Netbox on Truenas (served by the mgmt Traefik)
+      "add 192.168.10.65",
+    ],
   },
   "autoApprovers": {
     "routes": {
@@ -49,6 +55,16 @@
       "src": ["tag:github-actions-portainer"],
       // Can access the unifi controller and portainer IP addresses
       "dst": ["ipset:service-unifi", "ipset:service-portainer"],
+      // Over HTTPS only
+      "ip": ["tcp:443"],
+    },
+    {
+      // Github Actions to preview the unifi stack
+      "src": ["tag:github-actions-unifi"],
+      // Can access the unifi controller and the mgmt Traefik on Truenas.
+      // Note: 192.168.10.65:443 serves every Traefik-published service
+      // (netbox, gatus, beszel, pocket-id, traefik dashboard), not only netbox.
+      "dst": ["ipset:service-unifi", "ipset:service-netbox"],
       // Over HTTPS only
       "ip": ["tcp:443"],
     },

@@ -34,6 +34,12 @@ Portainer BE is used to manage the management plane services on TrueNAS Scale. S
 
 The netbox stack exposes the inventory to agents through a read-only Netbox MCP server at `netbox-mcp.<base-domain>` with bearer-token authentication. See the [Portainer README](./management/portainer/README.md#netbox-mcp-server-netbox-stack) for client setup and credentials.
 
+### UniFi
+
+[![UniFi Deployment](https://img.shields.io/github/deployments/recursive-cloud/home-ops/unifi-deploy?style=for-the-badge&logo=githubactions&logoColor=white&label=UniFi)](https://github.com/recursive-cloud/home-ops/deployments/unifi-deploy)
+
+UniFi zones, networks and port profiles are managed with Pulumi. See the [UniFi README](./management/unifi/README.md) for details.
+
 ### Cloudflare
 
 [![Cloudflare Deployment](https://img.shields.io/github/deployments/recursive-cloud/home-ops/cloudflare-deploy?style=for-the-badge&logo=githubactions&logoColor=white&label=Cloudflare)](https://github.com/recursive-cloud/home-ops/deployments/cloudflare-deploy)
