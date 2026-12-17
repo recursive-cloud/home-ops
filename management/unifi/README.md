@@ -76,33 +76,3 @@ UniFi Network 11.1.61. Zone-based firewalling is enabled: six zones are present 
 | desk-dock | WORK | — | switch | auto | false | force_authorized |
 | mgmt-bridge | MGMT | — | switch | auto | false | force_authorized |
 | worker-node | INFRA | — | switch | auto | false | force_authorized |
-
-### DNS records
-
-| Type | Domain | Value | TTL |
-| --- | --- | --- | --- |
-| A_RECORD | unifi.local | 192.168.1.1 | 0 |
-| A_RECORD | portainer.gunzy.xyz | 192.168.10.64 | 0 |
-| A_RECORD | traefik-museum.home.gunzy.xyz | 192.168.20.225 | 300 |
-| A_RECORD | traefik-museum.mgmt.gunzy.xyz | 192.168.10.65 | 300 |
-| CNAME_RECORD | plex.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | reaparr.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | netbox.gunzy.xyz | traefik-museum.mgmt.gunzy.xyz | 0 |
-| CNAME_RECORD | auth.mgmt.gunzy.xyz | traefik-museum.mgmt.gunzy.xyz | 0 |
-| CNAME_RECORD | auth.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | hass-code.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | hass-code-auth.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | hass.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | matterbridge.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | matterbridge-auth.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | seafile.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | truenas.gunzy.xyz | museum.mgmt.gunzy.xyz | 0 |
-| CNAME_RECORD | status.mgmt.gunzy.xyz | traefik-museum.mgmt.gunzy.xyz | 0 |
-| CNAME_RECORD | scrypted.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | frigate.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | jet.gunzy.xyz | jet.mgmt.gunzy.xyz | 0 |
-| CNAME_RECORD | beszel.gunzy.xyz | traefik-museum.mgmt.gunzy.xyz | 0 |
-| CNAME_RECORD | grocy.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | grocy-auth.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | grocy-api.gunzy.xyz | traefik-museum.home.gunzy.xyz | 0 |
-| CNAME_RECORD | netbox-mcp.gunzy.xyz | traefik-museum.mgmt.gunzy.xyz | 0 |
