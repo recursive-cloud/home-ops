@@ -3,7 +3,8 @@ monorepo_root = true
 [tools]
 node = "24.20.0"
 pulumi = "3.260.0"
-"aqua:oxc-project/oxc/oxfmt" = "oxfmt_v0.83.0"
+# mise strips the registry's version_prefix (oxfmt_v here) from release tags, so this version is written bare
+"aqua:oxc-project/oxc/oxfmt" = "0.83.0"
 "aqua:evilmartians/lefthook" = "v2.3.3"
 
 [monorepo]
