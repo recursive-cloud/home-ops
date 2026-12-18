@@ -13,7 +13,7 @@
         "@pulumi/portainer": "file:sdks/portainer",
         "@pulumi/pulumi": "3.254.0",
         "@pulumi/random": "4.18.5",
-        "@pulumi/unifi": "file:sdks/unifi",
+        "@pulumiverse/unifi": "0.3.1",
         "@types/js-yaml": "4.0.9",
         "@types/lodash": "4.17.21",
         "@types/node": "24.13.3",
@@ -23,7 +23,6 @@
         "zod": "3.25.76"
     },
     "allowScripts": {
-        "file:sdks/portainer": true,
-        "file:sdks/unifi": true
+        "file:sdks/portainer": true
     }
 }

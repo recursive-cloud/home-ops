@@ -1,5 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
-import * as unifi from '@pulumi/unifi'
+import * as unifi from '@pulumiverse/unifi'
 import { unifiProvider } from './providers'
 import { startsWith } from 'lodash'
 import { NetworkDefinition } from './networks'
@@ -21,28 +21,73 @@ export type DNSRecordDefinition = {
   ttl?: number
 }
 
+const DNS_RECORD_IMPORTS: Record<string, string> = {
+  'netbox-netbox-router-netbox': '694698b4a8fc6c5adfb4d538',
+  'netbox-netbox-mcp-router-netbox-mcp': '18919a94-a927-44bc-a85a-5d2324976eb6',
+  'gatus-gatus-router-gatus': '698889fca8fc6c5adf010780',
+  'traefik-mgmt': '68e3461cab914059a55e39c3',
+  'traefik-home': '68e3461cab914059a55e39c0',
+  'media-plex-router-plex': '694101a3a8fc6c5adfb046e8',
+  'auth-mgmt-pocket-id-router-pocket-id-mgmt': '694d28b0a8fc6c5adfba294c',
+  'cctv-scrypted-router-scrypted': '69cbc7e5549c6d298008bc17',
+  'grocy-grocy-router-grocy': '6a47abca867c358dd7ea782a',
+  'grocy-grocy-auth-router-grocy-auth': '6a47abca867c358dd7ea782d',
+  'grocy-grocy-router-grocy-api': '6a47b949867c358dd7ea9273',
+  'beszel-beszel-hub-router-beszel': '6a01d5824af819b072c205d7',
+  'seafile-seafile-router-seafile': '6974bab8a8fc6c5adfe0e89b',
+  'cctv-frigate-router-frigate': '69d8f3ae121d372f8b6bcf4a',
+  'media-reaparr-router-reaparr': '694101a3a8fc6c5adfb046eb',
+  'auth-pocket-id-router-pocket-id': '694d2922a8fc6c5adfba29a4',
+  'home-assistant-hass-router-hass': '6968e16aa8fc6c5adfd0736e',
+  'home-assistant-hass-matterbridge-auth-router-hass-matterbridge-auth': '6970add6a8fc6c5adfd9f286',
+  'home-assistant-hass-code-auth-router-hass-code-auth': '6968e16aa8fc6c5adfd0736b',
+  'home-assistant-hass-matterbridge-router-hass-matterbridge': '696f7c45a8fc6c5adfd7d8b6',
+  'home-assistant-hass-code-server-router-hass-code': '6968e169a8fc6c5adfd07360',
+}
+
 export function createDNSRecord(
   dnsRecord: DNSRecordDefinition,
   parent: pulumi.Resource,
   opts?: pulumi.ComponentResourceOptions
-): unifi.DnsRecord {
-  return new unifi.DnsRecord(
+): unifi.dns.Record {
+  const importId: string | undefined = Object.prototype.hasOwnProperty.call(
+    DNS_RECORD_IMPORTS,
+    dnsRecord.name
+  )
+    ? DNS_RECORD_IMPORTS[dnsRecord.name]
+    : undefined
+  if (importId === undefined || importId === '') {
+    throw new pulumi.RunError(
+      `No import id registered for DNS record '${dnsRecord.name}' — regenerate the import map from a fresh 'pulumi stack export' of stack gunzy83/main (REC-101)`
+    )
+  }
+  return new unifi.dns.Record(
     `dns-record-${dnsRecord.name}`,
     {
       name: dnsRecord.domain,
       type: dnsRecord.type,
-      record: dnsRecord.record,
+      value: dnsRecord.record,
       ttl: dnsRecord.ttl ?? 0, // Default to 0 if not provided
     },
     {
       provider: unifiProvider,
       parent: parent,
       ...opts,
+      // No retainOnDelete: records are adopted via `import`, so removing one really deletes it; retained state entries belong to the pre-switch `unifi:index/dnsRecord:DnsRecord` generation.
       deleteBeforeReplace: true, // Ensure the record is deleted before replacing it
-      // retainOnDelete persists in state so the REC-101 switch PR can drop these resources without deleting controller DNS records.
-      retainOnDelete: true,
+      import: `default:${importId}`,
     }
   )
+}
+
+export function assertNoUnusedDNSImports(createdNames: string[]): void {
+  const created = new Set(createdNames)
+  const unused = Object.keys(DNS_RECORD_IMPORTS).filter((name) => !created.has(name))
+  if (unused.length > 0) {
+    throw new pulumi.RunError(
+      `Unused import ids for DNS records: ${unused.join(', ')} — the import map is stale; regenerate it from a fresh stack export (REC-101)`
+    )
+  }
 }
 
 export function extractDNSRecordsFromComposeObject(
