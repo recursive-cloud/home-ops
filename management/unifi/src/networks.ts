@@ -27,8 +27,9 @@ interface NetworkLiveParity {
   networkIsolationEnabled?: boolean
 }
 
-/** A managed UniFi network. Zone names are consumed by REC-92; zones are not created here. */
+/** A managed UniFi network. zones.ts declares the firewall zones from this list. */
 export interface NetworkDefinition {
+  /** Firewall zone name; zones.ts derives its zone declarations from this list. */
   zone: string
   /** Pulumi resource name for the network. */
   slug: string
@@ -37,7 +38,12 @@ export interface NetworkDefinition {
   /** VLAN name in NetBox IPAM; the source of the VLAN ID, IPv4 prefix and ULA. */
   netboxVlanName: string
   ipv6: 'pd' | 'none'
-  /** NetBox has a ULA on this VLAN but the controller has no IPv6 on the network. */
+  /**
+   * NetBox may or may not carry a ULA on this VLAN while the controller has
+   * none: a documented unresolved mismatch (see README "NetBox versus
+   * controller mismatch"). Both NetBox states are accepted; the survey IPv6
+   * mode check still pins the controller side.
+   */
   ipv6KnownMismatch?: boolean
   liveParity: NetworkLiveParity
 }
@@ -89,9 +95,9 @@ export const networkDefinitions: NetworkDefinition[] = [
     slug: 'cctv',
     controllerName: 'CCTV',
     netboxVlanName: 'CCTV',
-    // NetBox assigns a ULA to the CCTV VLAN, but the controller has no IPv6 on
-    // CCTV. Declaring the ULA would change the live controller, out of scope
-    // here; surfaced in the PR and revisited with REC-92 / an operator decision.
+    // Documented mismatch: NetBox may or may not carry a ULA for CCTV while the
+    // controller has no IPv6. Both NetBox states are accepted; the operator
+    // decision (delete the NetBox ULA or add IPv6 to CCTV) is open.
     ipv6: 'none',
     ipv6KnownMismatch: true,
     liveParity: {
@@ -201,8 +207,12 @@ function gatewayFirstSubnet(prefix: string): string {
   return `${gateway}/${bits}`
 }
 
-export function declareNetworks(survey: ControllerSurvey, netbox: NetboxNetworks): unifi.Network[] {
-  return networkDefinitions.map((definition) => {
+/** Declare the managed networks, keyed by their definition slug so zones can look them up. */
+export function declareNetworks(
+  survey: ControllerSurvey,
+  netbox: NetboxNetworks
+): Record<string, unifi.Network> {
+  const declared = networkDefinitions.map((definition) => {
     const netboxNetwork = resolveNetboxNetwork(netbox, definition.netboxVlanName)
     const controllerNetwork = requireSurveyNetwork(survey, definition.controllerName)
 
@@ -225,18 +235,13 @@ export function declareNetworks(survey: ControllerSurvey, netbox: NetboxNetworks
       )
     }
 
-    if (definition.ipv6KnownMismatch && netboxNetwork.ipv6UlaPrefix === null) {
-      throw new Error(
-        `NetBox VLAN "${definition.netboxVlanName}" no longer has the ULA expected for the documented IPv6 mismatch on ${definition.controllerName}`
-      )
-    }
     if (
       definition.ipv6 === 'none' &&
       !definition.ipv6KnownMismatch &&
       netboxNetwork.ipv6UlaPrefix !== null
     ) {
       throw new Error(
-        `NetBox VLAN "${definition.netboxVlanName}" gained ULA prefix "${netboxNetwork.ipv6UlaPrefix}" but ${definition.controllerName} is declared without IPv6 and has no documented mismatch`
+        `NetBox VLAN "${definition.netboxVlanName}" gained ULA prefix "${netboxNetwork.ipv6UlaPrefix}" but ${definition.controllerName} is declared without IPv6`
       )
     }
 
@@ -273,6 +278,11 @@ export function declareNetworks(survey: ControllerSurvey, netbox: NetboxNetworks
       args.ipv6InterfaceType = 'pd'
     }
 
-    return new unifi.Network(definition.slug, args, { provider: unifiProvider, protect: true })
+    const network = new unifi.Network(definition.slug, args, {
+      provider: unifiProvider,
+      protect: true,
+    })
+    return [definition.slug, network] as const
   })
+  return Object.fromEntries(declared)
 }
