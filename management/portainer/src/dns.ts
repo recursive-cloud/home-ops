@@ -39,6 +39,8 @@ export function createDNSRecord(
       parent: parent,
       ...opts,
       deleteBeforeReplace: true, // Ensure the record is deleted before replacing it
+      // retainOnDelete persists in state so the REC-101 switch PR can drop these resources without deleting controller DNS records.
+      retainOnDelete: true,
     }
   )
 }
