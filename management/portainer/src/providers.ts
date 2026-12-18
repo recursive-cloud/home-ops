@@ -1,5 +1,5 @@
 import * as portainer from '@pulumi/portainer'
-import * as unifi from '@pulumi/unifi'
+import * as unifi from '@pulumiverse/unifi'
 import { config, portainerHostName } from './config'
 
 const apiKey = config.require('portainer-api-key')
@@ -17,7 +17,7 @@ export const portainerProvider = new portainer.Provider(
   { aliases: [{ name: 'portainer' }] }
 )
 
-export const unifiProvider = new unifi.Provider('default', {
+export const unifiProvider = new unifi.Provider('pulumiverse', {
   allowInsecure: true,
   apiKey: config.requireSecret('unifi-api-key'),
   apiUrl: config.require('unifi-api-url'),
