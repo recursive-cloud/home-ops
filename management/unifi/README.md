@@ -54,7 +54,7 @@ The DHCP endpoints and DNS values in the parity table are absolute addresses cop
 
 ### NetBox versus controller mismatch
 
-On 2026-12-17 (REC-92 run) NetBox removed the CCTV ULA `fd00:0:0:120::/64` from the CCTV VLAN. NetBox and the controller now agree that CCTV has no IPv6. The REC-91 `ipv6KnownMismatch` guard was retired; the generic guard that fails the preview when an `ipv6: 'none'` network gains a NetBox ULA covers CCTV.
+NetBox deleted the CCTV ULA `fd00:0:0:120::/64` on 2026-12-17 and re-created it on 2026-12-18 (01:21 UTC); the controller has never had IPv6 on CCTV. The declaration tolerates both NetBox states through `ipv6KnownMismatch` on CCTV, and the survey still fails if the controller gains IPv6 without a matching declaration change. The final decision, delete the NetBox ULA or add IPv6 to CCTV, stays with the operator.
 
 ### Naming and unmanaged objects
 
@@ -65,7 +65,7 @@ On 2026-12-17 (REC-92 run) NetBox removed the CCTV ULA `fd00:0:0:120::/64` from 
 
 ## Zone-based firewalling
 
-Firewall zones and zone policies are declared in `src/zones.ts` from a zone matrix derived from the network definitions and a 15-entry policy matrix that drives the declaration loops; the 2026-12-15 ruling keeps both as data, not hand-written blocks. Every listed policy allows its traffic and auto-allows return traffic; all other traffic between zones is denied. Each zone pair's custom allows are pinned before the pair's predefined catch-all policy with `unifi.firewall.ZonePolicyOrder`. UniFi keeps custom zones reachable to the internet through the External pair and to the Gateway zone's DNS and DHCP services by default; every other pair is default-deny in both directions.
+Firewall zones and zone policies are declared in `src/zones.ts` from a zone matrix derived from the network definitions and a 17-entry policy matrix that drives the declaration loops; the 2026-12-15 ruling keeps both as data, not hand-written blocks. Every listed policy allows its traffic and auto-allows return traffic; all other traffic between zones is denied. Each zone pair's custom allows are pinned before the pair's predefined catch-all policy with `unifi.firewall.ZonePolicyOrder`. UniFi keeps custom zones reachable to the internet through the External pair and to the Gateway zone's DNS and DHCP services by default; every other pair is default-deny in both directions.
 
 ### Zones
 
@@ -89,6 +89,7 @@ Firewall zones and zone policies are declared in `src/zones.ts` from a zone matr
 | MGMT | IOT | all | any | |
 | MGMT | CCTV | all | any | |
 | MGMT | WORK | all | any | |
+| Vpn | MGMT | all | any | Permanent, Teleport fallback |
 | HOME | CCTV | all | any | |
 | HOME | IOT | all | any | |
 | HOME | WORK | TCP | 8000 | |
@@ -98,12 +99,13 @@ Firewall zones and zone policies are declared in `src/zones.ts` from a zone matr
 | INFRA | HOME | TCP | 8000 | |
 | HOME | MGMT | TCP | 22 | Temporary, logged |
 | HOME | MGMT | TCP | 443 | Temporary, logged |
+| HOME | MGMT | TCP | 2222 | Temporary, logged |
 
-The HOME to MGMT policies on TCP 22 and TCP 443 are temporary and logged. They are removed when the second Tailscale subnet router lands in milestone 03, which tracks that work; they stay in this change.
+The HOME to MGMT policies on TCP 22, TCP 443 and TCP 2222 are temporary and logged. TCP 2222 carries config-file uploads to the openssh-server on management-plane hosts, which listens on port 2222 at 192.168.10.64 (`management/truenas/docker-compose.tmpl.yaml`). They are removed when the second Tailscale subnet router lands in milestone 03, which tracks that work; they stay in this change.
 
 ### Deploy behaviour
 
-Merging deploys the stack non-interactively through CI. In one apply the seven zones are created first, so inter-zone traffic follows default-deny and is progressively restored as the 15 policies create; expect up to a few minutes of partial deny. The controller UI at 192.168.1.1 (Gateway zone) and DNS at each network's gateway stay reachable throughout. Devices on the main LAN (Default) and IOT-LOCAL stay in the built-in Internal zone and are default-deny to the seven zones and vice versa; MGMT to Vpn, Hotspot and Dmz stays default-deny.
+Merging deploys the stack non-interactively through CI. In one apply the seven zones are created first, so inter-zone traffic follows default-deny and is progressively restored as the 17 policies create; expect up to a few minutes of partial deny. The controller UI at 192.168.1.1 (Gateway zone) and DNS at each network's gateway stay reachable throughout. Devices on the main LAN (Default) and IOT-LOCAL stay in the built-in Internal zone and are default-deny to the seven zones and vice versa. The built-in Vpn zone keeps access to MGMT on all ports as the Teleport fallback and stays default-deny toward the other six zones; MGMT to Vpn, Hotspot and Dmz stays default-deny.
 
 The `controllerSurvey` stack output lists the zones and policies, so a post-deploy preview verifies the controller holds the ruled set; the guards in `src/zones.ts` fail the preview otherwise.
 

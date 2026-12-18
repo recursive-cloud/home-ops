@@ -22,6 +22,12 @@ export const zoneMatrix: ZoneMatrixEntry[] = networkDefinitions.map((definition)
   networkSlug: definition.slug,
 }))
 
+/**
+ * Builtin controller zones that ruled policies reference without declaring.
+ * They are looked up by controller name with the firewall zone data source.
+ */
+const builtinZoneNames = ['Vpn'] as const
+
 export interface PolicyMatrixEntry {
   /** Policy name on the UniFi controller. */
   name: string
@@ -37,8 +43,9 @@ export interface PolicyMatrixEntry {
 /**
  * The ruled zone-to-zone allows from the 2026-12-15 reachability ruling. The
  * matrix is exhaustive because custom zones are default-deny to each other.
- * MGMT entries come first so their Pulumi resources land before every other
- * policy that depends on them.
+ * Management-restoring entries (MGMT source and the builtin Vpn to MGMT
+ * Teleport fallback) come first so their Pulumi resources land before every
+ * other policy that depends on them.
  */
 export const policyMatrix: PolicyMatrixEntry[] = [
   { name: 'MGMT to HOME all ports', sourceZone: 'MGMT', destinationZone: 'HOME', protocol: 'all' },
@@ -57,6 +64,7 @@ export const policyMatrix: PolicyMatrixEntry[] = [
   { name: 'MGMT to IOT all ports', sourceZone: 'MGMT', destinationZone: 'IOT', protocol: 'all' },
   { name: 'MGMT to CCTV all ports', sourceZone: 'MGMT', destinationZone: 'CCTV', protocol: 'all' },
   { name: 'MGMT to WORK all ports', sourceZone: 'MGMT', destinationZone: 'WORK', protocol: 'all' },
+  { name: 'Vpn to MGMT all ports', sourceZone: 'Vpn', destinationZone: 'MGMT', protocol: 'all' },
   { name: 'HOME to CCTV all ports', sourceZone: 'HOME', destinationZone: 'CCTV', protocol: 'all' },
   { name: 'HOME to IOT all ports', sourceZone: 'HOME', destinationZone: 'IOT', protocol: 'all' },
   {
@@ -112,7 +120,26 @@ export const policyMatrix: PolicyMatrixEntry[] = [
     temporary: true,
     logging: true,
   },
+  {
+    name: 'HOME to MGMT TCP 2222 (temporary)',
+    sourceZone: 'HOME',
+    destinationZone: 'MGMT',
+    protocol: 'tcp',
+    destinationPort: 2222,
+    temporary: true,
+    logging: true,
+  },
 ]
+
+/**
+ * Policies that restore management access: the six MGMT-source allows and the
+ * builtin Vpn to MGMT Teleport fallback. Every other policy depends on them.
+ */
+function restoresManagementAccess(entry: PolicyMatrixEntry): boolean {
+  return (
+    entry.sourceZone === 'MGMT' || (entry.sourceZone === 'Vpn' && entry.destinationZone === 'MGMT')
+  )
+}
 
 function policyTarget(entry: PolicyMatrixEntry): string {
   return entry.destinationPort === undefined
@@ -210,30 +237,33 @@ export function declareZonesAndPolicies(
     }
   }
 
-  const zoneNames = new Set(zoneMatrix.map((entry) => entry.zone))
+  const declaredZoneNames = new Set(zoneMatrix.map((entry) => entry.zone))
+  const builtinNames = new Set<string>(builtinZoneNames)
+  const isKnownZone = (name: string): boolean =>
+    declaredZoneNames.has(name) || builtinNames.has(name)
   for (const entry of policyMatrix) {
-    if (!zoneNames.has(entry.sourceZone)) {
+    if (!isKnownZone(entry.sourceZone)) {
       throw new Error(
-        `Policy "${entry.name}" references source zone "${entry.sourceZone}" which is not in zoneMatrix`
+        `Policy "${entry.name}" references source zone "${entry.sourceZone}" which is not in zoneMatrix or builtinZoneNames`
       )
     }
-    if (!zoneNames.has(entry.destinationZone)) {
+    if (!isKnownZone(entry.destinationZone)) {
       throw new Error(
-        `Policy "${entry.name}" references destination zone "${entry.destinationZone}" which is not in zoneMatrix`
+        `Policy "${entry.name}" references destination zone "${entry.destinationZone}" which is not in zoneMatrix or builtinZoneNames`
       )
     }
   }
 
-  let seenNonMgmt = false
+  let seenNonManagement = false
   for (const entry of policyMatrix) {
-    if (entry.sourceZone === 'MGMT') {
-      if (seenNonMgmt) {
+    if (restoresManagementAccess(entry)) {
+      if (seenNonManagement) {
         throw new Error(
-          'policyMatrix must list every MGMT policy before non-MGMT policies so dependsOn covers them'
+          'policyMatrix must list every management-restoring policy (MGMT source and Vpn to MGMT) before all other policies so dependsOn covers them'
         )
       }
     } else {
-      seenNonMgmt = true
+      seenNonManagement = true
     }
   }
 
@@ -321,19 +351,34 @@ export function declareZonesAndPolicies(
     )
   }
 
-  const mgmtPolicies: unifi.firewall.ZonePolicy[] = []
+  const usedZoneNames = new Set<string>()
+  for (const entry of policyMatrix) {
+    usedZoneNames.add(entry.sourceZone)
+    usedZoneNames.add(entry.destinationZone)
+  }
+  const zoneIds: Record<string, pulumi.Input<string>> = {}
+  for (const [zoneName, zone] of Object.entries(zones)) {
+    zoneIds[zoneName] = zone.id
+  }
+  for (const name of builtinZoneNames) {
+    if (usedZoneNames.has(name)) {
+      zoneIds[name] = unifi.firewall.getZoneOutput({ name }, { provider: unifiProvider }).id
+    }
+  }
+
+  const managementAccessPolicies: unifi.firewall.ZonePolicy[] = []
   const policyResources: { entry: PolicyMatrixEntry; resource: unifi.firewall.ZonePolicy }[] = []
   for (const entry of policyMatrix) {
-    const source = { zoneId: zones[entry.sourceZone].id }
+    const source = { zoneId: zoneIds[entry.sourceZone] }
     const destination = {
-      zoneId: zones[entry.destinationZone].id,
+      zoneId: zoneIds[entry.destinationZone],
       ...(entry.destinationPort === undefined ? {} : { port: entry.destinationPort }),
     }
     const opts: pulumi.CustomResourceOptions = { provider: unifiProvider }
-    // Every non-MGMT allow waits for the MGMT allows so management access is
-    // established before any other policy is evaluated.
-    if (entry.sourceZone !== 'MGMT') {
-      opts.dependsOn = mgmtPolicies
+    // Every other allow waits for the management-access policies so management
+    // access is established before any other policy is evaluated.
+    if (!restoresManagementAccess(entry)) {
+      opts.dependsOn = managementAccessPolicies
     }
     const resource = new unifi.firewall.ZonePolicy(
       `allow-${policySlug(entry)}`,
@@ -354,8 +399,8 @@ export function declareZonesAndPolicies(
       },
       opts
     )
-    if (entry.sourceZone === 'MGMT') {
-      mgmtPolicies.push(resource)
+    if (restoresManagementAccess(entry)) {
+      managementAccessPolicies.push(resource)
     }
     policyResources.push({ entry, resource })
   }
@@ -382,8 +427,8 @@ export function declareZonesAndPolicies(
     new unifi.firewall.ZonePolicyOrder(
       `order-${pairSlug}`,
       {
-        sourceZoneId: zones[pair.sourceZone].id,
-        destinationZoneId: zones[pair.destinationZone].id,
+        sourceZoneId: zoneIds[pair.sourceZone],
+        destinationZoneId: zoneIds[pair.destinationZone],
         beforePredefinedIds: pair.policies.map((policy) => policy.id),
       },
       { provider: unifiProvider, dependsOn: pair.policies }

@@ -38,6 +38,13 @@ export interface NetworkDefinition {
   /** VLAN name in NetBox IPAM; the source of the VLAN ID, IPv4 prefix and ULA. */
   netboxVlanName: string
   ipv6: 'pd' | 'none'
+  /**
+   * NetBox may or may not carry a ULA on this VLAN while the controller has
+   * none: a documented unresolved mismatch (see README "NetBox versus
+   * controller mismatch"). Both NetBox states are accepted; the survey IPv6
+   * mode check still pins the controller side.
+   */
+  ipv6KnownMismatch?: boolean
   liveParity: NetworkLiveParity
 }
 
@@ -88,7 +95,11 @@ export const networkDefinitions: NetworkDefinition[] = [
     slug: 'cctv',
     controllerName: 'CCTV',
     netboxVlanName: 'CCTV',
+    // Documented mismatch: NetBox may or may not carry a ULA for CCTV while the
+    // controller has no IPv6. Both NetBox states are accepted; the operator
+    // decision (delete the NetBox ULA or add IPv6 to CCTV) is open.
     ipv6: 'none',
+    ipv6KnownMismatch: true,
     liveParity: {
       dhcpStart: '192.168.120.192',
       dhcpStop: '192.168.120.223',
@@ -224,7 +235,11 @@ export function declareNetworks(
       )
     }
 
-    if (definition.ipv6 === 'none' && netboxNetwork.ipv6UlaPrefix !== null) {
+    if (
+      definition.ipv6 === 'none' &&
+      !definition.ipv6KnownMismatch &&
+      netboxNetwork.ipv6UlaPrefix !== null
+    ) {
       throw new Error(
         `NetBox VLAN "${definition.netboxVlanName}" gained ULA prefix "${netboxNetwork.ipv6UlaPrefix}" but ${definition.controllerName} is declared without IPv6`
       )
