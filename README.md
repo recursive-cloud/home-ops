@@ -38,7 +38,7 @@ The netbox stack exposes the inventory to agents through a read-only Netbox MCP 
 
 [![UniFi Deployment](https://img.shields.io/github/deployments/recursive-cloud/home-ops/unifi-deploy?style=for-the-badge&logo=githubactions&logoColor=white&label=UniFi)](https://github.com/recursive-cloud/home-ops/deployments/unifi-deploy)
 
-UniFi zones, networks and port profiles are managed with Pulumi. See the [UniFi README](./management/unifi/README.md) for details.
+UniFi zones, networks and port profiles are managed with Pulumi. See the [UniFi README](./management/unifi/README.md) for details. UniFi DNS records stay in the [Portainer README](./management/portainer/README.md) subproject; the portainer provider is being migrated from a locally bridged SDK to the [`@pulumiverse/unifi`](https://www.npmjs.com/package/@pulumiverse/unifi) npm package ([ADR 0006](./docs/adr/0006-unifi-subproject-partition.md)).
 
 ### Cloudflare
 
