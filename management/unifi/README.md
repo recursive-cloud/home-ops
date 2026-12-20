@@ -134,7 +134,7 @@ The apply destroys `Server` and `iot-device-local` by leaving them undeclared. T
 
 `mgmt-bridge` keeps its native MGMT network but its tagged set is trimmed to HOME, STORAGE, IOT-INTERNET and INFRA. The live excluded list of three networks (Default, WORK, GUEST) implies a forwarded set that also carries CCTV, IOT-LOCAL and INFRA; the apply grows the excluded list to five (adds IOT-LOCAL and CCTV), keeping INFRA forwarded per the operator's 2026-12-20 review ruling on PR 258. CCTV and IOT-LOCAL stop being forwarded through the bridge, so if the hypervisor or the Tailscale subnet router bridges over either network through this profile, that connectivity changes at merge-deploy.
 
-The access profiles pin `forward: customize`. The controller normalizes an access port's `native` forwarding mode to `customize`, and the provider's `native` default produces a perpetual diff; pinning `customize` avoids it (upstream issue #98). The survey guard accepts `native` before the first apply and `customize` afterwards.
+The access profiles declare `forward: native`. On Network 11.1.61 the controller stores and reports `native` for block-all access profiles even when the provider writes `customize`, so a declared `customize` produced a perpetual `native => customize` diff after the first apply, the inverse of upstream issue #98's direction. `native` is stable, and the survey guard accepts only `native` for access profiles: this read-back lifecycle is observed on this controller, a fresh create's `native` write acceptance is unobserved, and the guard fails closed if a future survey disagrees.
 
 Excluded network lists keep IOT-LOCAL's network id until REC-94 deletes that network, expecting a one-time preview diff cycle then.
 
