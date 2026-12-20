@@ -8,7 +8,6 @@ updates:
     ignore:
       # Ignore locally generated bridge provider packages
       - dependency-name: "@pulumi/portainer"
-      - dependency-name: "@pulumi/unifi"
 
     schedule:
       interval: "daily"

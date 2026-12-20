@@ -6,7 +6,7 @@ import { DockerCompose } from './compose'
 import { Network } from './networks'
 import { EnvVarDefinition, createEnvVars } from './envVars'
 import { DNSRecordDefinition, createDNSRecord } from './dns'
-import { DnsRecord } from '@pulumi/unifi'
+import * as unifi from '@pulumiverse/unifi'
 import { uploadStackConfigDirectory } from './file'
 
 export type StackDefinition = {
@@ -20,7 +20,7 @@ export type StackDefinition = {
 
 export abstract class Stack extends pulumi.ComponentResource {
   protected stack: portainer.Stack
-  protected dnsRecords: DnsRecord[]
+  protected dnsRecords: unifi.dns.Record[]
   constructor(
     type: string,
     args: StackDefinition,

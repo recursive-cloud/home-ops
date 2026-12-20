@@ -12,12 +12,6 @@ config:
   portainer:timezone: Australia/Brisbane
   portainer:config-upload-ssh-username: portainer
 packages:
-  unifi:
-    source: terraform-provider
-    version: 1.2.1
-    parameters:
-      - filipowm/unifi
-      - 1.1.0
   portainer:
     source: terraform-provider
     version: 1.2.1
