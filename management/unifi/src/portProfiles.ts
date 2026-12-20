@@ -5,8 +5,9 @@ import { unifiProvider } from './provider'
 import type { ControllerSurvey } from './survey'
 
 /**
- * A declared UniFi port profile from REC-93's audited table. The slug is the
- * Pulumi resource name and matches the target controller profile name. Tagged
+ * A declared UniFi port profile: the nine audited profiles from REC-93's table
+ * plus the adopted mgmt-only profile. The slug is the Pulumi resource name and
+ * matches the target controller profile name. Tagged
  * networks list the controller networks a customized trunk forwards beyond its
  * native network; block-all access profiles and the all-VLAN trunk carry none.
  */
@@ -86,8 +87,17 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     slug: 'mgmt-bridge',
     controllerName: 'mgmt-bridge',
     nativeNetwork: 'MGMT',
-    taggedNetworks: ['HOME', 'STORAGE', 'IOT-INTERNET'],
+    taggedNetworks: ['HOME', 'STORAGE', 'IOT-INTERNET', 'INFRA'],
     taggedVlanMgmt: 'custom',
+    forward: 'customize',
+    poeMode: 'auto',
+  },
+  {
+    slug: 'mgmt-only',
+    controllerName: 'mgmt-only',
+    nativeNetwork: 'MGMT',
+    taggedNetworks: [],
+    taggedVlanMgmt: 'block_all',
     forward: 'customize',
     poeMode: 'auto',
   },
@@ -122,18 +132,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
 ]
 
 /** Profiles left undeclared so the merge-triggered apply destroys them. */
-const pendingRemovalProfileNames = new Set(['Server', 'iot-device-local'])
-
-/**
- * Live profile outside the audited table that stays unmanaged pending an
- * operator ruling; the fail-closed inventory guard tolerates it by name.
- */
-const toleratedUnmanagedProfileNames = new Set(['mgmt-only'])
-
-const ignoredProfileNames = new Set([
-  ...pendingRemovalProfileNames,
-  ...toleratedUnmanagedProfileNames,
-])
+const ignoredProfileNames = new Set(['Server', 'iot-device-local'])
 
 type SurveyPortProfile = ControllerSurvey['portProfiles'][number]
 
@@ -318,7 +317,7 @@ function optionalEgressRate(
   return value
 }
 
-/** Fail closed when the controller holds a profile outside the audited set. */
+/** Fail closed when the controller holds a profile outside the declared set. */
 function requireDeclaredProfileInventory(survey: ControllerSurvey): void {
   const declaredNames = new Set<string>()
   for (const definition of portProfileDefinitions) {
@@ -337,7 +336,7 @@ function requireDeclaredProfileInventory(survey: ControllerSurvey): void {
       continue
     }
     throw new Error(
-      `UniFi controller has an unmanaged port profile ${JSON.stringify(profile.name)}; only the audited REC-93 profiles are declared (Server and iot-device-local are pending removal; mgmt-only is tolerated pending an operator ruling)`
+      `UniFi controller has an unmanaged port profile ${JSON.stringify(profile.name)}; only the audited REC-93 profiles and the adopted mgmt-only profile are declared (Server and iot-device-local are pending removal)`
     )
   }
 }
@@ -345,8 +344,8 @@ function requireDeclaredProfileInventory(survey: ControllerSurvey): void {
 /**
  * REC-93 deletes the VLAN 110 profiles (Server, iot-device-local) and expects
  * no remaining profile to reference VLAN 110 (IOT-LOCAL). The pending removals
- * and tolerated mgmt-only profile are exempt; every other surveyed profile must
- * use another native network, and no declared profile may tag VLAN 110.
+ * are exempt; every other surveyed profile must use another native network,
+ * and no declared profile may tag VLAN 110.
  */
 function requireNoVlan110References(survey: ControllerSurvey): void {
   const vlan110 = survey.networks.filter((network) => network.vlan === 110)
@@ -390,7 +389,7 @@ function requireNoVlan110References(survey: ControllerSurvey): void {
 
 /**
  * Validate the survey against the REC-93 port-profile table, then declare the
- * nine profiles. Guards run before any resource is declared so a mismatch fails
+ * ten profiles. Guards run before any resource is declared so a mismatch fails
  * the preview without partial state.
  */
 export function declarePortProfiles(
@@ -436,7 +435,7 @@ export function declarePortProfiles(
   requireNoVlan110References(survey)
 
   // No protect flag, matching the zones: this declaration renames three
-  // imported profiles and trims mgmt-bridge's excluded list in place, so the
+  // imported profiles and updates mgmt-bridge's excluded list in place, so the
   // declaration stays the source of truth and parity fixes remain ordinary
   // preview updates rather than blocked state edits.
   return prepared.map((entry) => {

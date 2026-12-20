@@ -113,7 +113,7 @@ The preview fails when the controller holds a firewall policy outside the ruled 
 
 ## Port profiles
 
-The nine audited profiles are declared in `src/portProfiles.ts` from a nine-entry table driving a loop; REC-93's 2026-12-15 ruling keeps them as data, not hand-written blocks. The preview cross-checks the table against the controller survey and fails closed on a missing or duplicate profile, a PoE, native-network, VLAN-management or forwarding-mode mismatch, an off-table profile, a VLAN 110 reference, or a native or tagged network outside the trunk pool. Storm-control rates (100 packets per second on each profile) and the workstation egress limit (100 kbps) come from the survey so the imported state previews without drift.
+The ten declared profiles (the nine audited on 2026-12-15 plus `mgmt-only`, adopted by the operator's PR-258 review ruling on 2026-12-20) live in `src/portProfiles.ts` as a ten-entry table driving a loop; REC-93's 2026-12-15 ruling keeps them as data, not hand-written blocks. The preview cross-checks the table against the controller survey and fails closed on a missing or duplicate profile, a PoE, native-network, VLAN-management or forwarding-mode mismatch, an off-table profile, a VLAN 110 reference, or a native or tagged network outside the trunk pool. Storm-control rates (100 packets per second on each profile) and the workstation egress limit (100 kbps) come from the survey so the imported state previews without drift.
 
 | Profile | Native network | Tagged networks | PoE | Purpose |
 | --- | --- | --- | --- | --- |
@@ -122,18 +122,17 @@ The nine audited profiles are declared in `src/portProfiles.ts` from a nine-entr
 | desk-dock | WORK | HOME, STORAGE | auto | Work dock with HOME and STORAGE trunks |
 | home-only | HOME | block all | auto | HOME-only access ports (TV) |
 | iot-device | IOT-INTERNET | block all | auto | IOT internet-device access ports |
-| mgmt-bridge | MGMT | HOME, STORAGE, IOT-INTERNET | auto | MGMT bridge for the hypervisor and Tailscale subnet router |
+| mgmt-bridge | MGMT | HOME, STORAGE, IOT-INTERNET, INFRA | auto | MGMT bridge for the hypervisor and Tailscale subnet router |
+| mgmt-only | MGMT | block all | auto | MGMT-only access ports (IPMI, JetKVM) |
 | uplink-downlink | Default (VLAN 1) | allow all (trunk) | auto | Switch uplink and downlink trunk |
 | worker | INFRA | HOME, STORAGE, IOT-INTERNET | auto | Compute (worker) nodes |
 | workstation | HOME | MGMT, STORAGE | off | GPU node, imported as-is; revisit when it moves to INFRA |
 
 The declaration renames three profiles in place: `control-plane-node` to `control-plane`, `worker-node` to `worker`, and `iot-device-internet` to `iot-device`. Controller ports reference profiles by id, so the renames do not touch port assignments; the survey guard accepts either the target or the legacy name.
 
-The apply destroys two profiles by leaving them undeclared: `Server` and `iot-device-local`. `Server` is still referenced by switch-study ports 21-22, but both ports are dark (down, no traffic, no clients), so the destroy is expected to succeed. If `unifi-deploy` fails on that reference, reassign those ports first and re-run the apply.
+The apply destroys `Server` and `iot-device-local` by leaving them undeclared. The operator moved the only port references (switch-study ports 21-22, previously on `Server`) to `mgmt-only` on 2026-12-20; neither profile is referenced by any port at merge time.
 
-`mgmt-only` stays unmanaged. It is in use on switch-study ports 3-4 and is absent from the audited table; the fail-closed inventory guard tolerates it by name pending an operator ruling.
-
-`mgmt-bridge` keeps its native MGMT network but its tagged set is trimmed to HOME, STORAGE and IOT-INTERNET. The live excluded list of three networks (Default, WORK, GUEST) implies a forwarded set that also carries CCTV, IOT-LOCAL and INFRA; the apply grows the excluded list to six, so those three networks stop being forwarded through the bridge. If the hypervisor or the Tailscale subnet router bridges over INFRA or IOT-LOCAL through this profile, connectivity changes at merge-deploy.
+`mgmt-bridge` keeps its native MGMT network but its tagged set is trimmed to HOME, STORAGE, IOT-INTERNET and INFRA. The live excluded list of three networks (Default, WORK, GUEST) implies a forwarded set that also carries CCTV, IOT-LOCAL and INFRA; the apply grows the excluded list to five (adds IOT-LOCAL and CCTV), keeping INFRA forwarded per the operator's 2026-12-20 review ruling on PR 258. CCTV and IOT-LOCAL stop being forwarded through the bridge, so if the hypervisor or the Tailscale subnet router bridges over either network through this profile, that connectivity changes at merge-deploy.
 
 The access profiles pin `forward: customize`. The controller normalizes an access port's `native` forwarding mode to `customize`, and the provider's `native` default produces a perpetual diff; pinning `customize` avoids it (upstream issue #98). The survey guard accepts `native` before the first apply and `customize` afterwards.
 
