@@ -691,9 +691,11 @@ The netbox stack includes a `netbox-mcp` service (the mhajder/netbox-mcp Model C
 
 ## Reference
 
-### Importing DNS records from Unifi
+### DNS records
 
-DNS records are managed through the [`@pulumiverse/unifi`](https://www.npmjs.com/package/@pulumiverse/unifi) npm package ([ADR 0006](../../docs/adr/0006-unifi-subproject-partition.md)), with the existing records adopted in state via the `DNS_RECORD_IMPORTS` map in `src/dns.ts`.
+DNS records are managed through the [`@pulumiverse/unifi`](https://www.npmjs.com/package/@pulumiverse/unifi) npm package ([ADR 0006](../../docs/adr/0006-unifi-subproject-partition.md)). Records are declared in code and applied by `mise run //management/portainer:up`; removing a record's declaration deletes it from the controller on the next `up`.
+
+### Importing DNS records from Unifi
 
 If there is a DNS record that is already created in Unifi, you can import it into Pulumi to manage it going forward.
 
@@ -702,10 +704,3 @@ pulumi import unifi:dns/record:Record <logical-name> default:<dns-record-id> --p
 ```
 
 The format is: `<site>:<dns-record-id>`. The id can be found via the unifi controller UI. Open dev tools, manage the DNS records and pause the record.
-
-#### Managing records with the import map
-
-- **New DNS record**: create it on the controller, then add its controller id to `DNS_RECORD_IMPORTS` under the record's logical name. The missing-id guard throws instead of silently creating a controller duplicate.
-- **Removing a record from the program**: remove its key from the map too, or the unused-key guard throws. Removal deletes the controller record, since adopted records have no `retainOnDelete`.
-- **Forced replacement of an adopted record**: drop its id from the map first. Pulumi refuses to replace a resource that still carries an `import` option.
-- **Stale id**: if the controller recreates or migrates the record, preview fails with "Resource not found". Refresh the id from the controller.
