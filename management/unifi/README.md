@@ -28,7 +28,7 @@ The UniFi provider reads `UNIFI_API` and `UNIFI_API_KEY` from the environment, s
 
 The seven networks MGMT, HOME, IOT-INTERNET, CCTV, INFRA, STORAGE and WORK are declared in `src/networks.ts` from a seven-entry config list driving a loop. REC-91's 2026-12-15 ruling keeps networks as data, not hand-written blocks.
 
-VLAN IDs, IPv4 prefixes and IPv6 ULAs resolve from NetBox at preview/up time (ADR 0007). The program cross-checks them against the controller survey at preview for gateway-first subnet form, VLAN ID, IPv6 mode and ULA alias, and fails the preview on any mismatch. The repository holds no hand-copied subnet, VLAN or ULA value. DHCP ranges, DNS and router-advertisement lifetimes are live-controller parity values recorded from the imported state. The config names zones but does not create them; REC-92 owns zones, and default zone-based firewalling is out of scope here.
+VLAN IDs, IPv4 prefixes and IPv6 ULAs resolve from NetBox at preview/up time (ADR 0007). The program cross-checks them against the controller survey at preview for gateway-first subnet form, VLAN ID, IPv6 mode and ULA alias, and fails the preview on any mismatch. The repository holds no hand-copied subnet, VLAN or ULA value. DHCP ranges, DNS and router-advertisement lifetimes are live-controller parity values recorded from the imported state. The zone and policy declarations live in `src/zones.ts`; see [Zone-based firewalling](#zone-based-firewalling).
 
 ### Adoption method
 
@@ -54,18 +54,66 @@ The DHCP endpoints and DNS values in the parity table are absolute addresses cop
 
 ### NetBox versus controller mismatch
 
-- CCTV: NetBox assigns ULA `fd00:0:0:120::/64` to the CCTV VLAN, and the controller has no IPv6 on CCTV. Declaring the ULA would be a live change, out of scope here. CCTV is declared without IPv6, and the code guards the mismatch with `ipv6KnownMismatch`. Revisit with REC-92 or an operator decision.
+NetBox deleted the CCTV ULA `fd00:0:0:120::/64` on 2026-12-17 and re-created it on 2026-12-18 (01:21 UTC); the controller has never had IPv6 on CCTV. The declaration tolerates both NetBox states through `ipv6KnownMismatch` on CCTV, and the survey still fails if the controller gains IPv6 without a matching declaration change. The final decision, delete the NetBox ULA or add IPv6 to CCTV, stays with the operator.
 
 ### Naming and unmanaged objects
 
 - The REC-91 issue table called MGMT "native"; NetBox has prefix `192.168.10.0/24` and the controller `ipSubnet` is `192.168.10.1/24`, both at VLAN 10. MGMT is adopted at VLAN 10.
 - The controller network object on VLAN 100 is named IOT-INTERNET; REC-94 retires IOT-LOCAL. The Pulumi resource slug is `iot`, so a later controller-object rename does not rename the resource.
-- UniFi Network 11 auto-created six zones, listed in the Controller survey's Zones table; this program does not manage them. They stay unmanaged here; REC-92 will declare zones and policies.
+- UniFi Network 11 auto-created six built-in SYSTEM_DEFINED zones, listed in the Controller survey's Zones table; this program does not manage them. REC-92 declares seven additional zones and their policies in [Zone-based firewalling](#zone-based-firewalling).
 - The provider has no field for the controller's `ipv6_aliases`, so the NetBox ULA is resolved and asserted against the controller survey instead of declared. That assertion is the NetBox-to-controller ULA drift check.
+
+## Zone-based firewalling
+
+Firewall zones and zone policies are declared in `src/zones.ts` from a zone matrix derived from the network definitions and a 17-entry policy matrix that drives the declaration loops; the 2026-12-15 ruling keeps both as data, not hand-written blocks. Every listed policy allows its traffic and auto-allows return traffic; all other traffic between zones is denied. Each zone pair's custom allows are pinned before the pair's predefined catch-all policy with `unifi.firewall.ZonePolicyOrder`. UniFi keeps custom zones reachable to the internet through the External pair and to the Gateway zone's DNS and DHCP services by default; every other pair is default-deny in both directions.
+
+### Zones
+
+| Zone | Member network (controller name) | VLAN |
+| --- | --- | --- |
+| MGMT | MGMT | 10 |
+| HOME | HOME | 20 |
+| INFRA | INFRA | 40 |
+| STORAGE | STORAGE | 50 |
+| IOT | IOT-INTERNET | 100 |
+| CCTV | CCTV | 120 |
+| WORK | WORK | 210 |
+
+### Ruled policies
+
+| Source zone | Destination zone | Protocol | Port | Notes |
+| --- | --- | --- | --- | --- |
+| MGMT | HOME | all | any | |
+| MGMT | INFRA | all | any | |
+| MGMT | STORAGE | all | any | |
+| MGMT | IOT | all | any | |
+| MGMT | CCTV | all | any | |
+| MGMT | WORK | all | any | |
+| Vpn | MGMT | all | any | Permanent, Teleport fallback |
+| HOME | CCTV | all | any | |
+| HOME | IOT | all | any | |
+| HOME | WORK | TCP | 8000 | |
+| HOME | WORK | TCP | 24800 | |
+| WORK | HOME | TCP | 24800 | |
+| INFRA | WORK | TCP | 8000 | |
+| INFRA | HOME | TCP | 8000 | |
+| HOME | MGMT | TCP | 22 | Temporary, logged |
+| HOME | MGMT | TCP | 443 | Temporary, logged |
+| HOME | MGMT | TCP | 2222 | Temporary, logged |
+
+The HOME to MGMT policies on TCP 22, TCP 443 and TCP 2222 are temporary and logged. TCP 2222 carries config-file uploads to the openssh-server on management-plane hosts, which listens on port 2222 at 192.168.10.64 (`management/truenas/docker-compose.tmpl.yaml`). They are removed when the second Tailscale subnet router lands in milestone 03, which tracks that work; they stay in this change.
+
+### Deploy behaviour
+
+Merging deploys the stack non-interactively through CI. In one apply the seven zones are created first, so inter-zone traffic follows default-deny and is progressively restored as the 17 policies create; expect up to a few minutes of partial deny. The controller UI at 192.168.1.1 (Gateway zone) and DNS at each network's gateway stay reachable throughout. Devices on the main LAN (Default) and IOT-LOCAL stay in the built-in Internal zone and are default-deny to the seven zones and vice versa. The built-in Vpn zone keeps access to MGMT on all ports as the Teleport fallback and stays default-deny toward the other six zones; MGMT to Vpn, Hotspot and Dmz stays default-deny.
+
+The `controllerSurvey` stack output lists the zones and policies, so a post-deploy preview verifies the controller holds the ruled set; the guards in `src/zones.ts` fail the preview otherwise.
+
+The preview fails when the controller holds a firewall policy outside the ruled matrix; the guard fails closed, so an off-matrix policy cannot persist silently. To recover, delete the policy in the controller UI or declare it in `policyMatrix` in `src/zones.ts`.
 
 ## Controller survey
 
-This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007). The preview therefore fails when the controller is unreachable, in addition to the accepted Netbox dependency from ADR 0007.
+This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The recorded baseline predates REC-92's zone declaration; a preview after the zones apply also lists the seven declared zones in the output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007). The preview therefore fails when the controller is unreachable, in addition to the accepted Netbox dependency from ADR 0007.
 
 ### Network version
 
