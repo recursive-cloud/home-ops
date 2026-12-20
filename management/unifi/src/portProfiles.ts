@@ -88,7 +88,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     slug: 'mgmt-bridge',
     controllerName: 'mgmt-bridge',
     nativeNetwork: 'MGMT',
-    taggedNetworks: ['HOME', 'STORAGE', 'IOT-INTERNET', 'INFRA'],
+    taggedNetworks: ['HOME', 'STORAGE', 'IOT-INTERNET', 'INFRA', 'CCTV'],
     taggedVlanMgmt: 'custom',
     forward: 'customize',
     poeMode: 'auto',
@@ -131,9 +131,6 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     poeMode: 'off',
   },
 ]
-
-/** Profiles left undeclared so the merge-triggered apply destroys them. */
-const ignoredProfileNames = new Set(['Server', 'iot-device-local'])
 
 type SurveyPortProfile = ControllerSurvey['portProfiles'][number]
 
@@ -329,58 +326,12 @@ function requireDeclaredProfileInventory(survey: ControllerSurvey): void {
         `UniFi controller reports a port profile without a name: ${JSON.stringify(profile)}`
       )
     }
-    if (declaredNames.has(profile.name) || ignoredProfileNames.has(profile.name)) {
+    if (declaredNames.has(profile.name)) {
       continue
     }
     throw new Error(
-      `UniFi controller has an unmanaged port profile ${JSON.stringify(profile.name)}; only the audited REC-93 profiles and the adopted mgmt-only profile are declared (Server and iot-device-local are pending removal)`
+      `UniFi controller has an unmanaged port profile ${JSON.stringify(profile.name)}; only the audited REC-93 profiles and the adopted mgmt-only profile are declared`
     )
-  }
-}
-
-/**
- * REC-93 deletes the VLAN 110 profiles (Server, iot-device-local) and expects
- * no remaining profile to reference VLAN 110 (IOT-LOCAL). The pending removals
- * are exempt; every other surveyed profile must use another native network,
- * and no declared profile may tag VLAN 110.
- */
-function requireNoVlan110References(survey: ControllerSurvey): void {
-  const vlan110 = survey.networks.filter((network) => network.vlan === 110)
-  if (vlan110.length > 1) {
-    throw new Error(
-      `UniFi controller has ${vlan110.length} networks on VLAN 110; expected at most one`
-    )
-  }
-  if (vlan110.length === 0) {
-    return
-  }
-  const name = vlan110[0].name
-  if (typeof name !== 'string') {
-    throw new Error(
-      `UniFi controller reports no name for its VLAN 110 network: ${JSON.stringify(vlan110[0])}`
-    )
-  }
-  for (const profile of survey.portProfiles) {
-    if (typeof profile.name !== 'string' || ignoredProfileNames.has(profile.name)) {
-      continue
-    }
-    if (profile.nativeNetwork === name) {
-      throw new Error(
-        `Port profile "${profile.name}" uses VLAN 110 network "${name}" as its native network; REC-93 requires no remaining profile to reference VLAN 110`
-      )
-    }
-  }
-  for (const definition of portProfileDefinitions) {
-    if (definition.nativeNetwork === name) {
-      throw new Error(
-        `Port profile "${definition.controllerName}" declares VLAN 110 network "${name}" as its native network; REC-93 requires no declared profile to reference VLAN 110`
-      )
-    }
-    if (definition.taggedNetworks.includes(name)) {
-      throw new Error(
-        `Port profile "${definition.controllerName}" lists VLAN 110 network "${name}" as tagged; REC-93 requires no declared profile to tag VLAN 110`
-      )
-    }
   }
 }
 
@@ -428,8 +379,6 @@ export function declarePortProfiles(
       egressRateLimitKbps: optionalEgressRate(profile, definition.controllerName),
     }
   })
-
-  requireNoVlan110References(survey)
 
   // No protect flag, matching the zones: this declaration renames three
   // imported profiles and updates mgmt-bridge's excluded list in place, so the

@@ -109,7 +109,7 @@ When IPv6 is configured on a macvlan network, the system automatically generates
 
 #### Network Naming Convention
 
-Networks are automatically named with the format: `{name}-{type}` (e.g., `home-bridge`, `home-macvlan`). The name typically will match the VLAN or network purpose. The IOT-LOCAL network (`iot-lo`, VLAN 110) is retired; Home Assistant attaches to the IOT network (`iot-ia`, VLAN 100) instead.
+Networks are automatically named with the format: `{name}-{type}` (e.g., `home-bridge`, `home-macvlan`). The name typically will match the VLAN or network purpose. The IOT-LOCAL network (VLAN 110) is retired; Home Assistant attaches to the IOT network (`iot-ia`, VLAN 100) instead.
 
 ### IPv6 Support
 
