@@ -25,12 +25,13 @@ export interface PortProfileDefinition {
   /** Controller VLAN tagging policy: `block_all`, `custom` or `auto`. */
   taggedVlanMgmt: 'block_all' | 'custom' | 'auto'
   /**
-   * Provider forwarding mode. Access profiles pin `customize`: the controller
-   * normalizes an access port's native mode to customize and the provider's
-   * `native` default produces a perpetual diff (upstream issue #98). The trunk
-   * forwards all VLANs.
+   * Provider forwarding mode. Access profiles declare `native`: on controller
+   * Network 11.1.61 the provider's customize write is stored and read back as
+   * native, so declaring customize produced exactly the perpetual diff the
+   * upstream note (issue #98) warns about in the other direction; native is the
+   * only stable declared value. The trunk forwards all VLANs.
    */
-  forward: 'customize' | 'all'
+  forward: 'native' | 'customize' | 'all'
   /** PoE mode surveyed from the controller. */
   poeMode: 'auto' | 'off'
 }
@@ -42,7 +43,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'CCTV',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -52,7 +53,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'INFRA',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -70,7 +71,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'HOME',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -80,7 +81,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'IOT-INTERNET',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -98,7 +99,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'MGMT',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -167,18 +168,14 @@ function requireSurveyPortProfile(
   return matches[0]
 }
 
+/**
+ * Forwarding values accepted from the controller survey: exactly the declared
+ * `forward`. On Network 11.1.61 the controller reads back `native` for block-all
+ * access profiles even after a `customize` write, so declaring `native` is what
+ * keeps the survey at parity.
+ */
 function acceptedSurveyForwards(definition: PortProfileDefinition): string[] {
-  if (definition.forward === 'all') {
-    return ['all']
-  }
-  if (definition.taggedVlanMgmt === 'custom') {
-    return ['customize']
-  }
-  // The controller normalizes an access port's forward from native to
-  // customize, so both values are valid survey states: native before the apply
-  // and customize after it. The declaration pins customize to stop upstream
-  // issue #98's perpetual native/customize diff.
-  return ['native', 'customize']
+  return [definition.forward]
 }
 
 function requireSurveyParity(definition: PortProfileDefinition, profile: SurveyPortProfile): void {
