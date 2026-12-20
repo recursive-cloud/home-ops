@@ -24,6 +24,7 @@ export interface ControllerSurvey {
   zoneBasedFirewalling: boolean
   zones: { id: unknown; name: unknown; networks: unknown[] }[]
   networks: {
+    id: unknown
     name: unknown
     vlan: unknown
     ipSubnet: unknown
@@ -42,7 +43,13 @@ export interface ControllerSurvey {
     poeMode: unknown
     isolation: unknown
     nativeNetwork: unknown
-    taggedNetworks: unknown[]
+    forward: unknown
+    taggedVlanMgmt: unknown
+    excludedNetworks: unknown[]
+    stormctrlUcastRate: unknown
+    stormctrlBcastRate: unknown
+    stormctrlMcastRate: unknown
+    egressRateLimitKbps: unknown
     dot1xCtrl: unknown
   }[]
   policies: {
@@ -141,6 +148,7 @@ function records(response: ListResponse): Record<string, unknown>[] {
 
 function trimNetwork(network: Record<string, unknown>) {
   return {
+    id: network._id ?? null,
     name: network.name ?? null,
     vlan: network.vlan ?? null,
     ipSubnet: network.ip_subnet ?? null,
@@ -182,7 +190,9 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<string, unknown>) {
-  const forward = Array.isArray(profile.forward) ? profile.forward : []
+  const excluded = Array.isArray(profile.excluded_networkconf_ids)
+    ? profile.excluded_networkconf_ids
+    : []
   return {
     id: profile._id ?? null,
     name: profile.name ?? null,
@@ -190,7 +200,13 @@ function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<str
     poeMode: profile.poe_mode ?? null,
     isolation: profile.isolation ?? null,
     nativeNetwork: resolveName(networkNames, profile.native_networkconf_id),
-    taggedNetworks: forward.map((id) => resolveName(networkNames, id)),
+    forward: profile.forward ?? null,
+    taggedVlanMgmt: profile.tagged_vlan_mgmt ?? null,
+    excludedNetworks: excluded.map((id) => resolveName(networkNames, id)),
+    stormctrlUcastRate: profile.stormctrl_ucast_rate ?? null,
+    stormctrlBcastRate: profile.stormctrl_bcast_rate ?? null,
+    stormctrlMcastRate: profile.stormctrl_mcast_rate ?? null,
+    egressRateLimitKbps: profile.egress_rate_limit_kbps ?? null,
     dot1xCtrl: profile.dot1x_ctrl ?? null,
   }
 }

@@ -111,6 +111,33 @@ The `controllerSurvey` stack output lists the zones and policies, so a post-depl
 
 The preview fails when the controller holds a firewall policy outside the ruled matrix; the guard fails closed, so an off-matrix policy cannot persist silently. To recover, delete the policy in the controller UI or declare it in `policyMatrix` in `src/zones.ts`.
 
+## Port profiles
+
+The ten declared profiles (the nine audited on 2026-12-15 plus `mgmt-only`, adopted by the operator's PR-258 review ruling on 2026-12-20) live in `src/portProfiles.ts` as a ten-entry table driving a loop; REC-93's 2026-12-15 ruling keeps them as data, not hand-written blocks. The preview cross-checks the table against the controller survey and fails closed on a missing or duplicate profile, a PoE, native-network, VLAN-management or forwarding-mode mismatch, an off-table profile, a VLAN 110 reference, or a native or tagged network outside the trunk pool. Storm-control rates (100 packets per second on each profile) and the workstation egress limit (100 kbps) come from the survey so the imported state previews without drift.
+
+| Profile | Native network | Tagged networks | PoE | Purpose |
+| --- | --- | --- | --- | --- |
+| camera | CCTV | block all | auto | CCTV camera access ports |
+| control-plane | INFRA | block all | auto | Control-plane cluster nodes |
+| desk-dock | WORK | HOME, STORAGE | auto | Work dock with HOME and STORAGE trunks |
+| home-only | HOME | block all | auto | HOME-only access ports (TV) |
+| iot-device | IOT-INTERNET | block all | auto | IOT internet-device access ports |
+| mgmt-bridge | MGMT | HOME, STORAGE, IOT-INTERNET, INFRA | auto | MGMT bridge for the hypervisor and Tailscale subnet router |
+| mgmt-only | MGMT | block all | auto | MGMT-only access ports (IPMI, JetKVM) |
+| uplink-downlink | Default (VLAN 1) | allow all (trunk) | auto | Switch uplink and downlink trunk |
+| worker | INFRA | HOME, STORAGE, IOT-INTERNET | auto | Compute (worker) nodes |
+| workstation | HOME | MGMT, STORAGE | off | GPU node, imported as-is; revisit when it moves to INFRA |
+
+The declaration renames three profiles in place: `control-plane-node` to `control-plane`, `worker-node` to `worker`, and `iot-device-internet` to `iot-device`. Controller ports reference profiles by id, so the renames do not touch port assignments; the survey guard accepts either the target or the legacy name.
+
+The apply destroys `Server` and `iot-device-local` by leaving them undeclared. The operator moved the only port references (switch-study ports 21-22, previously on `Server`) to `mgmt-only` on 2026-12-20; neither profile is referenced by any port at merge time.
+
+`mgmt-bridge` keeps its native MGMT network but its tagged set is trimmed to HOME, STORAGE, IOT-INTERNET and INFRA. The live excluded list of three networks (Default, WORK, GUEST) implies a forwarded set that also carries CCTV, IOT-LOCAL and INFRA; the apply grows the excluded list to five (adds IOT-LOCAL and CCTV), keeping INFRA forwarded per the operator's 2026-12-20 review ruling on PR 258. CCTV and IOT-LOCAL stop being forwarded through the bridge, so if the hypervisor or the Tailscale subnet router bridges over either network through this profile, that connectivity changes at merge-deploy.
+
+The access profiles pin `forward: customize`. The controller normalizes an access port's `native` forwarding mode to `customize`, and the provider's `native` default produces a perpetual diff; pinning `customize` avoids it (upstream issue #98). The survey guard accepts `native` before the first apply and `customize` afterwards.
+
+Excluded network lists keep IOT-LOCAL's network id until REC-94 deletes that network, expecting a one-time preview diff cycle then.
+
 ## Controller survey
 
 This baseline comes from a read-only survey of the controller (UCG Max at 192.168.1.1), recorded 2026-12-17 against site `default` (integration site id `88f7af54-98f8-306a-a1c7-c9349722b1f6`). The survey regenerates on every `mise run //management/unifi:preview` as the `controllerSurvey` stack output. The recorded baseline predates REC-92's zone declaration; a preview after the zones apply also lists the seven declared zones in the output. The `netboxNetworks` stack output carries the Netbox IPAM read (ADR 0007). The preview therefore fails when the controller is unreachable, in addition to the accepted Netbox dependency from ADR 0007.
