@@ -59,9 +59,13 @@ NetBox deleted the CCTV ULA `fd00:0:0:120::/64` on 2026-12-17 and re-created it 
 ### Naming and unmanaged objects
 
 - The REC-91 issue table called MGMT "native"; NetBox has prefix `192.168.10.0/24` and the controller `ipSubnet` is `192.168.10.1/24`, both at VLAN 10. MGMT is adopted at VLAN 10.
-- The controller network object on VLAN 100 is named IOT-INTERNET; REC-94 retires IOT-LOCAL. The Pulumi resource slug is `iot`, so a later controller-object rename does not rename the resource.
+- The controller network object on VLAN 100 is named IOT-INTERNET. The Pulumi resource slug is `iot`, so a later controller-object rename does not rename the resource. The VLAN 110 network (IOT-LOCAL) was retired from the controller by REC-94 on 2026-12-21.
 - UniFi Network 11 auto-created six built-in SYSTEM_DEFINED zones, listed in the Controller survey's Zones table; this program does not manage them. REC-92 declares seven additional zones and their policies in [Zone-based firewalling](#zone-based-firewalling).
 - The provider has no field for the controller's `ipv6_aliases`, so the NetBox ULA is resolved and asserted against the controller survey instead of declared. That assertion is the NetBox-to-controller ULA drift check.
+
+### Retirement record
+
+REC-94 retired the VLAN 110 network (IOT-LOCAL) from the controller on 2026-12-21: a temporary state import of the networkconf object, a preview showing exactly one deletion, and an apply that deleted it. The controller refused the delete twice (`api.err.ResourceReferredBy`) until the four custom-trunk excluded lists were cleared by a one-time `excludedNetworkIds`-only apply and the one private-PSK key mapped to the network was removed from the "ASIO Surveillance Van 4" WLAN. That key was unused: across all known clients only the Home Assistant macvlan (retired by REC-90) ever held an address on the retired subnet. The preview on the then-committed code — before the operator's 2026-12-21 CCTV amendment recorded under [Port profiles](#port-profiles) — was zero-diff, and the merged tree previews exactly one update: mgmt-bridge's excludedNetworkIds. The built-in Internal zone now holds only Default.
 
 ## Zone-based firewalling
 
@@ -105,7 +109,7 @@ The HOME to MGMT policies on TCP 22, TCP 443 and TCP 2222 are temporary and logg
 
 ### Deploy behaviour
 
-Merging deploys the stack non-interactively through CI. In one apply the seven zones are created first, so inter-zone traffic follows default-deny and is progressively restored as the 17 policies create; expect up to a few minutes of partial deny. The controller UI at 192.168.1.1 (Gateway zone) and DNS at each network's gateway stay reachable throughout. Devices on the main LAN (Default) and IOT-LOCAL stay in the built-in Internal zone and are default-deny to the seven zones and vice versa. The built-in Vpn zone keeps access to MGMT on all ports as the Teleport fallback and stays default-deny toward the other six zones; MGMT to Vpn, Hotspot and Dmz stays default-deny.
+Merging deploys the stack non-interactively through CI. In one apply the seven zones are created first, so inter-zone traffic follows default-deny and is progressively restored as the 17 policies create; expect up to a few minutes of partial deny. The controller UI at 192.168.1.1 (Gateway zone) and DNS at each network's gateway stay reachable throughout. Devices on the main LAN (Default) stay in the built-in Internal zone and are default-deny to the seven zones and vice versa. The built-in Vpn zone keeps access to MGMT on all ports as the Teleport fallback and stays default-deny toward the other six zones; MGMT to Vpn, Hotspot and Dmz stays default-deny.
 
 The `controllerSurvey` stack output lists the zones and policies, so a post-deploy preview verifies the controller holds the ruled set; the guards in `src/zones.ts` fail the preview otherwise.
 
@@ -113,7 +117,7 @@ The preview fails when the controller holds a firewall policy outside the ruled 
 
 ## Port profiles
 
-The ten declared profiles (the nine audited on 2026-12-15 plus `mgmt-only`, adopted by the operator's PR-258 review ruling on 2026-12-20) live in `src/portProfiles.ts` as a ten-entry table driving a loop; REC-93's 2026-12-15 ruling keeps them as data, not hand-written blocks. The preview cross-checks the table against the controller survey and fails closed on a missing or duplicate profile, a PoE, native-network, VLAN-management or forwarding-mode mismatch, an off-table profile, a VLAN 110 reference, or a native or tagged network outside the trunk pool. Storm-control rates (100 packets per second on each profile) and the workstation egress limit (100 kbps) come from the survey so the imported state previews without drift.
+The ten declared profiles (the nine audited on 2026-12-15 plus `mgmt-only`, adopted by the operator's PR-258 review ruling on 2026-12-20) live in `src/portProfiles.ts` as a ten-entry table driving a loop; REC-93's 2026-12-15 ruling keeps them as data, not hand-written blocks. The preview cross-checks the table against the controller survey and fails closed on a missing or duplicate profile, a PoE, native-network, VLAN-management or forwarding-mode mismatch, an off-table profile, or a native or tagged network outside the trunk pool. Storm-control rates (100 packets per second on each profile) and the workstation egress limit (100 kbps) come from the survey so the imported state previews without drift.
 
 | Profile | Native network | Tagged networks | PoE | Purpose |
 | --- | --- | --- | --- | --- |
@@ -122,7 +126,7 @@ The ten declared profiles (the nine audited on 2026-12-15 plus `mgmt-only`, adop
 | desk-dock | WORK | HOME, STORAGE | auto | Work dock with HOME and STORAGE trunks |
 | home-only | HOME | block all | auto | HOME-only access ports (TV) |
 | iot-device | IOT-INTERNET | block all | auto | IOT internet-device access ports |
-| mgmt-bridge | MGMT | HOME, STORAGE, IOT-INTERNET, INFRA | auto | MGMT bridge for the hypervisor and Tailscale subnet router |
+| mgmt-bridge | MGMT | HOME, STORAGE, IOT-INTERNET, INFRA, CCTV | auto | MGMT bridge for the hypervisor and Tailscale subnet router |
 | mgmt-only | MGMT | block all | auto | MGMT-only access ports (IPMI, JetKVM) |
 | uplink-downlink | Default (VLAN 1) | allow all (trunk) | auto | Switch uplink and downlink trunk |
 | worker | INFRA | HOME, STORAGE, IOT-INTERNET | auto | Compute (worker) nodes |
@@ -132,11 +136,9 @@ The declaration renames three profiles in place: `control-plane-node` to `contro
 
 The apply destroys `Server` and `iot-device-local` by leaving them undeclared. The operator moved the only port references (switch-study ports 21-22, previously on `Server`) to `mgmt-only` on 2026-12-20; neither profile is referenced by any port at merge time.
 
-`mgmt-bridge` keeps its native MGMT network but its tagged set is trimmed to HOME, STORAGE, IOT-INTERNET and INFRA. The live excluded list of three networks (Default, WORK, GUEST) implies a forwarded set that also carries CCTV, IOT-LOCAL and INFRA; the apply grows the excluded list to five (adds IOT-LOCAL and CCTV), keeping INFRA forwarded per the operator's 2026-12-20 review ruling on PR 258. CCTV and IOT-LOCAL stop being forwarded through the bridge, so if the hypervisor or the Tailscale subnet router bridges over either network through this profile, that connectivity changes at merge-deploy.
+`mgmt-bridge` keeps its native MGMT network and its tagged set is HOME, STORAGE, IOT-INTERNET, INFRA and CCTV; the operator added CCTV on 2026-12-21, so CCTV joins the forwarded set at merge-deploy. Its excluded list is the complement of that set over the controller trunk pool. The REC-93 apply had grown the live excluded list to five entries (Default, WORK, GUEST and the ids of IOT-LOCAL and CCTV); REC-94's run cleared IOT-LOCAL's entry before deleting that network, because the controller refuses to delete a network still listed in port-profile excluded lists, and this PR's merge-deploy apply drops CCTV's entry to leave {Default, GUEST, WORK}.
 
-The access profiles pin `forward: customize`. The controller normalizes an access port's `native` forwarding mode to `customize`, and the provider's `native` default produces a perpetual diff; pinning `customize` avoids it (upstream issue #98). The survey guard accepts `native` before the first apply and `customize` afterwards.
-
-Excluded network lists keep IOT-LOCAL's network id until REC-94 deletes that network, expecting a one-time preview diff cycle then.
+The access profiles declare `forward: native`. On Network 11.1.61 the controller stores and reports `native` for block-all access profiles even when the provider writes `customize`, so a declared `customize` produced a perpetual `native => customize` diff after the first apply, the inverse of upstream issue #98's direction. `native` is stable, and the survey guard accepts only `native` for access profiles: this read-back lifecycle is observed on this controller, a fresh create's `native` write acceptance is unobserved, and the guard fails closed if a future survey disagrees.
 
 ## Controller survey
 
@@ -154,8 +156,10 @@ UniFi Network 11.1.61. Zone-based firewalling is enabled: six zones are present 
 | Gateway | (none) |
 | Vpn | (none) |
 | External | 2 WAN networks (member ids do not resolve through the integration network list) |
-| Internal | CCTV, STORAGE, MGMT, INFRA, IOT-INTERNET, WORK, IOT-LOCAL, Default, HOME |
+| Internal | Default |
 | Hotspot | GUEST |
+
+REC-92's zone declarations moved the seven declared networks out of the built-in Internal zone, and REC-94's 2026-12-21 retirement removed the VLAN 110 network, so the built-in Internal zone now holds only Default.
 
 ### Networks
 
@@ -165,7 +169,7 @@ UniFi Network 11.1.61. Zone-based firewalling is enabled: six zones are present 
 | MGMT | 10 | 192.168.10.1/24 | enabled | pd, fd00:0:0:10::/64, PD ::2–::7d1 |
 | HOME | 20 | 192.168.20.1/24 | enabled | pd, fd00:0:0:20::/64, PD ::2–::7d1 |
 | STORAGE | 50 | 192.168.50.1/24 | disabled | none |
-| IOT-LOCAL | 110 | 192.168.110.1/24 | enabled | pd, fd00:0:0:110::/64, PD ::2–::7d1 |
+| IOT-LOCAL | 110 | retired 2026-12-21 by REC-94 | — | — |
 | IOT-INTERNET | 100 | 192.168.100.1/24 | enabled | pd, fd00:0:0:100::/64, PD ::2–::7d1 |
 | CCTV | 120 | 192.168.120.1/24 | enabled | none |
 | WORK | 210 | 192.168.210.1/24 | enabled | pd, fd00:0:0:210::/64, PD ::2–::7d1 |
@@ -190,3 +194,5 @@ UniFi Network 11.1.61. Zone-based firewalling is enabled: six zones are present 
 | desk-dock | WORK | — | switch | auto | false | force_authorized |
 | mgmt-bridge | MGMT | — | switch | auto | false | force_authorized |
 | worker-node | INFRA | — | switch | auto | false | force_authorized |
+
+This port-profile table is the 2026-12-17 baseline; `Server` and `iot-device-local` were destroyed and the VLAN 110 network was retired on 2026-12-21 (REC-94) — current declarations are in [Port profiles](#port-profiles).

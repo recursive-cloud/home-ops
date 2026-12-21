@@ -25,12 +25,13 @@ export interface PortProfileDefinition {
   /** Controller VLAN tagging policy: `block_all`, `custom` or `auto`. */
   taggedVlanMgmt: 'block_all' | 'custom' | 'auto'
   /**
-   * Provider forwarding mode. Access profiles pin `customize`: the controller
-   * normalizes an access port's native mode to customize and the provider's
-   * `native` default produces a perpetual diff (upstream issue #98). The trunk
-   * forwards all VLANs.
+   * Provider forwarding mode. Access profiles declare `native`: on controller
+   * Network 11.1.61 the provider's customize write is stored and read back as
+   * native, so declaring customize produced exactly the perpetual diff the
+   * upstream note (issue #98) warns about in the other direction; native is the
+   * only stable declared value. The trunk forwards all VLANs.
    */
-  forward: 'customize' | 'all'
+  forward: 'native' | 'customize' | 'all'
   /** PoE mode surveyed from the controller. */
   poeMode: 'auto' | 'off'
 }
@@ -42,7 +43,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'CCTV',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -52,7 +53,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'INFRA',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -70,7 +71,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'HOME',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -80,14 +81,14 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'IOT-INTERNET',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
     slug: 'mgmt-bridge',
     controllerName: 'mgmt-bridge',
     nativeNetwork: 'MGMT',
-    taggedNetworks: ['HOME', 'STORAGE', 'IOT-INTERNET', 'INFRA'],
+    taggedNetworks: ['HOME', 'STORAGE', 'IOT-INTERNET', 'INFRA', 'CCTV'],
     taggedVlanMgmt: 'custom',
     forward: 'customize',
     poeMode: 'auto',
@@ -98,7 +99,7 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     nativeNetwork: 'MGMT',
     taggedNetworks: [],
     taggedVlanMgmt: 'block_all',
-    forward: 'customize',
+    forward: 'native',
     poeMode: 'auto',
   },
   {
@@ -130,9 +131,6 @@ export const portProfileDefinitions: PortProfileDefinition[] = [
     poeMode: 'off',
   },
 ]
-
-/** Profiles left undeclared so the merge-triggered apply destroys them. */
-const ignoredProfileNames = new Set(['Server', 'iot-device-local'])
 
 type SurveyPortProfile = ControllerSurvey['portProfiles'][number]
 
@@ -167,18 +165,14 @@ function requireSurveyPortProfile(
   return matches[0]
 }
 
+/**
+ * Forwarding values accepted from the controller survey: exactly the declared
+ * `forward`. On Network 11.1.61 the controller reads back `native` for block-all
+ * access profiles even after a `customize` write, so declaring `native` is what
+ * keeps the survey at parity.
+ */
 function acceptedSurveyForwards(definition: PortProfileDefinition): string[] {
-  if (definition.forward === 'all') {
-    return ['all']
-  }
-  if (definition.taggedVlanMgmt === 'custom') {
-    return ['customize']
-  }
-  // The controller normalizes an access port's forward from native to
-  // customize, so both values are valid survey states: native before the apply
-  // and customize after it. The declaration pins customize to stop upstream
-  // issue #98's perpetual native/customize diff.
-  return ['native', 'customize']
+  return [definition.forward]
 }
 
 function requireSurveyParity(definition: PortProfileDefinition, profile: SurveyPortProfile): void {
@@ -332,58 +326,12 @@ function requireDeclaredProfileInventory(survey: ControllerSurvey): void {
         `UniFi controller reports a port profile without a name: ${JSON.stringify(profile)}`
       )
     }
-    if (declaredNames.has(profile.name) || ignoredProfileNames.has(profile.name)) {
+    if (declaredNames.has(profile.name)) {
       continue
     }
     throw new Error(
-      `UniFi controller has an unmanaged port profile ${JSON.stringify(profile.name)}; only the audited REC-93 profiles and the adopted mgmt-only profile are declared (Server and iot-device-local are pending removal)`
+      `UniFi controller has an unmanaged port profile ${JSON.stringify(profile.name)}; only the audited REC-93 profiles and the adopted mgmt-only profile are declared`
     )
-  }
-}
-
-/**
- * REC-93 deletes the VLAN 110 profiles (Server, iot-device-local) and expects
- * no remaining profile to reference VLAN 110 (IOT-LOCAL). The pending removals
- * are exempt; every other surveyed profile must use another native network,
- * and no declared profile may tag VLAN 110.
- */
-function requireNoVlan110References(survey: ControllerSurvey): void {
-  const vlan110 = survey.networks.filter((network) => network.vlan === 110)
-  if (vlan110.length > 1) {
-    throw new Error(
-      `UniFi controller has ${vlan110.length} networks on VLAN 110; expected at most one`
-    )
-  }
-  if (vlan110.length === 0) {
-    return
-  }
-  const name = vlan110[0].name
-  if (typeof name !== 'string') {
-    throw new Error(
-      `UniFi controller reports no name for its VLAN 110 network: ${JSON.stringify(vlan110[0])}`
-    )
-  }
-  for (const profile of survey.portProfiles) {
-    if (typeof profile.name !== 'string' || ignoredProfileNames.has(profile.name)) {
-      continue
-    }
-    if (profile.nativeNetwork === name) {
-      throw new Error(
-        `Port profile "${profile.name}" uses VLAN 110 network "${name}" as its native network; REC-93 requires no remaining profile to reference VLAN 110`
-      )
-    }
-  }
-  for (const definition of portProfileDefinitions) {
-    if (definition.nativeNetwork === name) {
-      throw new Error(
-        `Port profile "${definition.controllerName}" declares VLAN 110 network "${name}" as its native network; REC-93 requires no declared profile to reference VLAN 110`
-      )
-    }
-    if (definition.taggedNetworks.includes(name)) {
-      throw new Error(
-        `Port profile "${definition.controllerName}" lists VLAN 110 network "${name}" as tagged; REC-93 requires no declared profile to tag VLAN 110`
-      )
-    }
   }
 }
 
@@ -431,8 +379,6 @@ export function declarePortProfiles(
       egressRateLimitKbps: optionalEgressRate(profile, definition.controllerName),
     }
   })
-
-  requireNoVlan110References(survey)
 
   // No protect flag, matching the zones: this declaration renames three
   // imported profiles and updates mgmt-bridge's excluded list in place, so the
