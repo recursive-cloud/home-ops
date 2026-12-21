@@ -17,7 +17,9 @@ interface ListResponse {
   data?: Record<string, unknown>[]
 }
 
-const SECRET_KEY = /pass|secret|key|credential/i
+interface ListPageResponse extends ListResponse {
+  totalCount?: number
+}
 
 export interface ControllerSurvey {
   networkVersion: string | null
@@ -68,6 +70,20 @@ export interface ControllerSurvey {
   siteId: string
 }
 
+const SECRET_KEY = /pass|secret|key|credential/i
+
+// The UniFi controller serves a self-signed TLS certificate; clients must skip
+// verification (or use ui.direct) to reach it. Insecure TLS is intentional and
+// always enabled.
+export const INSECURE_CONTROLLER_TLS = { rejectUnauthorized: false } as const
+
+// The integration API caps list pages at 200 entries regardless of limit, so
+// list endpoints must be walked with offset pagination.
+export const LIST_PAGE_SIZE = 200
+// Bound the walk in case a misbehaving controller reports an enormous or
+// shifting totalCount.
+const MAX_LIST_PAGES = 1000
+
 function stripSecrets(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(stripSecrets)
@@ -98,8 +114,10 @@ function requireUnifiEnv(): { apiUrl: string; apiKey: string } {
   }
 }
 
-function getJson<T>(apiUrl: string, apiKey: string, path: string): Promise<T> {
-  const url = `${apiUrl}${path}`
+export type JsonRequest = (url: string, apiKey: string) => Promise<unknown>
+export type JsonGetter = <T>(path: string) => Promise<T>
+
+function httpsJsonRequest(url: string, apiKey: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const request = https.get(
       url,
@@ -108,7 +126,7 @@ function getJson<T>(apiUrl: string, apiKey: string, path: string): Promise<T> {
           'X-API-KEY': apiKey,
           Accept: 'application/json',
         },
-        rejectUnauthorized: false,
+        ...INSECURE_CONTROLLER_TLS,
       },
       (response) => {
         const chunks: Buffer[] = []
@@ -121,7 +139,7 @@ function getJson<T>(apiUrl: string, apiKey: string, path: string): Promise<T> {
           }
           try {
             const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
-            resolve(stripSecrets(parsed) as T)
+            resolve(parsed)
           } catch (error) {
             reject(
               new Error(
@@ -136,6 +154,54 @@ function getJson<T>(apiUrl: string, apiKey: string, path: string): Promise<T> {
   })
 }
 
+/**
+ * Build a JSON getter bound to a controller URL and API key. The request
+ * implementation is injectable so tests can stub the HTTP layer; responses are
+ * stripped of secret-like fields before they reach callers.
+ */
+export function createJsonGetter(request: JsonRequest, apiUrl: string, apiKey: string): JsonGetter {
+  return async <T>(path: string): Promise<T> => {
+    const body = await request(`${apiUrl}${path}`, apiKey)
+    return stripSecrets(body) as T
+  }
+}
+
+/**
+ * Fetch every page of an integration v1 list endpoint using offset pagination.
+ * Pages are concatenated in order; the walk stops when a page is empty, when
+ * totalCount is missing or not finite, or when offset + returned >= totalCount.
+ */
+export async function fetchPagedList(
+  getJson: JsonGetter,
+  path: string,
+  pageSize: number = LIST_PAGE_SIZE
+): Promise<Record<string, unknown>[]> {
+  const items: Record<string, unknown>[] = []
+  let offset = 0
+  for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+    const separator = path.includes('?') ? '&' : '?'
+    const response = await getJson<ListPageResponse>(
+      `${path}${separator}offset=${offset}&limit=${pageSize}`
+    )
+    const data = Array.isArray(response.data) ? response.data : []
+    if (data.length === 0) {
+      return items
+    }
+    items.push(...data)
+    const totalCount = response.totalCount
+    if (typeof totalCount !== 'number' || !Number.isFinite(totalCount)) {
+      return items
+    }
+    offset += data.length
+    if (offset >= totalCount) {
+      return items
+    }
+  }
+  throw new Error(
+    `UniFi controller list walk for ${path} exceeded MAX_LIST_PAGES (${MAX_LIST_PAGES}) pages; aborting to avoid silent truncation`
+  )
+}
+
 function isDefaultSite(site: Site): boolean {
   return [site.internalReference, site.internal_reference, site.reference, site.name].some(
     (value) => typeof value === 'string' && value.toLowerCase() === 'default'
@@ -146,7 +212,7 @@ function records(response: ListResponse): Record<string, unknown>[] {
   return response.data ?? []
 }
 
-function trimNetwork(network: Record<string, unknown>) {
+export function trimNetwork(network: Record<string, unknown>) {
   return {
     id: network._id ?? null,
     name: network.name ?? null,
@@ -189,7 +255,10 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {}
 }
 
-function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<string, unknown>) {
+export function trimPortProfile(
+  profile: Record<string, unknown>,
+  networkNames: Map<string, unknown>
+) {
   const excluded = Array.isArray(profile.excluded_networkconf_ids)
     ? profile.excluded_networkconf_ids
     : []
@@ -211,27 +280,34 @@ function trimPortProfile(profile: Record<string, unknown>, networkNames: Map<str
   }
 }
 
-function trimPolicy(policy: Record<string, unknown>, zoneNames: Map<string, unknown>) {
+function destinationPorts(policy: Record<string, unknown>): number[] {
+  const trafficFilter = asRecord(asRecord(policy.destination).trafficFilter)
+  if (trafficFilter.type !== 'PORT') {
+    return []
+  }
+  const portFilter = asRecord(trafficFilter.portFilter)
+  const portItems = Array.isArray(portFilter.items) ? portFilter.items : []
+  return portItems
+    .map((item) => Number(asRecord(item).value))
+    .filter((port) => Number.isFinite(port))
+}
+
+function protocolName(policy: Record<string, unknown>): unknown {
+  const protocolFilter = asRecord(asRecord(policy.ipProtocolScope).protocolFilter)
+  if (protocolFilter.type === 'PRESET') {
+    return asRecord(protocolFilter.preset).name ?? 'ALL'
+  }
+  if (protocolFilter.type === 'NAMED_PROTOCOL') {
+    return asRecord(protocolFilter.protocol).name ?? 'ALL'
+  }
+  return 'ALL'
+}
+
+export function trimPolicy(policy: Record<string, unknown>, zoneNames: Map<string, unknown>) {
   const action = asRecord(policy.action)
   const source = asRecord(policy.source)
   const destination = asRecord(policy.destination)
-  const trafficFilter = asRecord(destination.trafficFilter)
-  const portFilter = asRecord(trafficFilter.portFilter)
-  const portItems = Array.isArray(portFilter.items) ? portFilter.items : []
-  const destinationPorts =
-    trafficFilter.type === 'PORT'
-      ? portItems
-          .map((item) => Number(asRecord(item).value))
-          .filter((port) => Number.isFinite(port))
-      : []
   const metadata = asRecord(policy.metadata)
-  const protocolFilter = asRecord(asRecord(policy.ipProtocolScope).protocolFilter)
-  let protocolName: unknown = 'ALL'
-  if (protocolFilter.type === 'PRESET') {
-    protocolName = asRecord(protocolFilter.preset).name ?? 'ALL'
-  } else if (protocolFilter.type === 'NAMED_PROTOCOL') {
-    protocolName = asRecord(protocolFilter.protocol).name ?? 'ALL'
-  }
   return {
     name: policy.name ?? null,
     enabled: policy.enabled ?? null,
@@ -239,9 +315,9 @@ function trimPolicy(policy: Record<string, unknown>, zoneNames: Map<string, unkn
     allowReturnTraffic: action.allowReturnTraffic ?? false,
     sourceZoneName: resolveName(zoneNames, source.zoneId),
     destinationZoneName: resolveName(zoneNames, destination.zoneId),
-    destinationPorts,
+    destinationPorts: destinationPorts(policy),
     loggingEnabled: policy.loggingEnabled ?? null,
-    protocolName,
+    protocolName: protocolName(policy),
     origin: metadata.origin ?? null,
   }
 }
@@ -256,78 +332,87 @@ function trimDnsRecord(record: Record<string, unknown>): Record<string, unknown>
   return out
 }
 
-export async function surveyController(): Promise<ControllerSurvey> {
-  const { apiUrl, apiKey } = requireUnifiEnv()
+interface SurveySections {
+  info: InfoResponse
+  zones: Record<string, unknown>[]
+  policies: Record<string, unknown>[]
+  portProfiles: Record<string, unknown>[]
+  networks: Record<string, unknown>[]
+  integrationNetworks: Record<string, unknown>[]
+  dnsRecords: Record<string, unknown>[]
+}
 
-  const sitesResponse = await getJson<{ data?: Site[] }>(
-    apiUrl,
-    apiKey,
-    '/proxy/network/integration/v1/sites'
-  )
+async function resolveSiteId(getJson: JsonGetter): Promise<string> {
+  const sitesResponse = await getJson<{ data?: Site[] }>('/proxy/network/integration/v1/sites')
   const sites = sitesResponse.data ?? []
   const site = sites.find(isDefaultSite) ?? sites[0]
   if (!site?.id) {
     throw new Error('UniFi controller returned no sites')
   }
-  const siteId = site.id
+  return site.id
+}
 
+async function fetchSurveySections(getJson: JsonGetter, siteId: string): Promise<SurveySections> {
+  const sitePath = `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}`
   const [
     info,
-    zonesResponse,
-    policiesResponse,
+    zones,
+    policies,
     portProfilesResponse,
     networksResponse,
-    integrationNetworksResponse,
-    dnsRecordsResponse,
+    integrationNetworks,
+    dnsRecords,
   ] = await Promise.all([
-    getJson<InfoResponse>(apiUrl, apiKey, '/proxy/network/integration/v1/info'),
-    getJson<ListResponse>(
-      apiUrl,
-      apiKey,
-      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/zones`
-    ),
-    getJson<ListResponse>(
-      apiUrl,
-      apiKey,
-      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/firewall/policies?limit=1000`
-    ),
-    getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/portconf'),
-    getJson<ListResponse>(apiUrl, apiKey, '/proxy/network/api/s/default/rest/networkconf'),
-    getJson<ListResponse>(
-      apiUrl,
-      apiKey,
-      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/networks?limit=200`
-    ),
-    getJson<ListResponse>(
-      apiUrl,
-      apiKey,
-      `/proxy/network/integration/v1/sites/${encodeURIComponent(siteId)}/dns/policies?limit=200`
-    ),
+    getJson<InfoResponse>('/proxy/network/integration/v1/info'),
+    fetchPagedList(getJson, `${sitePath}/firewall/zones`),
+    fetchPagedList(getJson, `${sitePath}/firewall/policies`),
+    getJson<ListResponse>('/proxy/network/api/s/default/rest/portconf'),
+    getJson<ListResponse>('/proxy/network/api/s/default/rest/networkconf'),
+    fetchPagedList(getJson, `${sitePath}/networks`),
+    fetchPagedList(getJson, `${sitePath}/dns/policies`),
   ])
-
-  const networkRecords = records(networksResponse)
-  const networkNames = networkNameMap(networkRecords)
-  const zoneNetworkNames = networkNameMap(records(integrationNetworksResponse), 'id')
-  const zoneRecords = records(zonesResponse)
-  const zoneNames = networkNameMap(zoneRecords, 'id')
-
   return {
-    networkVersion: info.applicationVersion ?? null,
-    zoneBasedFirewalling: zoneRecords.length > 0,
-    zones: zoneRecords.map((zone) => {
-      const networkIds = Array.isArray(zone.networkIds) ? zone.networkIds : []
-      return {
-        id: zone.id ?? null,
-        name: zone.name ?? null,
-        networks: networkIds.map((id) => resolveName(zoneNetworkNames, id)),
-      }
-    }),
-    networks: networkRecords.map(trimNetwork),
-    portProfiles: records(portProfilesResponse).map((profile) =>
-      trimPortProfile(profile, networkNames)
-    ),
-    policies: records(policiesResponse).map((policy) => trimPolicy(policy, zoneNames)),
-    dnsRecords: records(dnsRecordsResponse).map(trimDnsRecord),
+    info,
+    zones,
+    policies,
+    portProfiles: records(portProfilesResponse),
+    networks: records(networksResponse),
+    integrationNetworks,
+    dnsRecords,
+  }
+}
+
+function trimZone(zone: Record<string, unknown>, networkNames: Map<string, unknown>) {
+  const networkIds = Array.isArray(zone.networkIds) ? zone.networkIds : []
+  return {
+    id: zone.id ?? null,
+    name: zone.name ?? null,
+    networks: networkIds.map((id) => resolveName(networkNames, id)),
+  }
+}
+
+function buildSurvey(sections: SurveySections, siteId: string): ControllerSurvey {
+  const networkNames = networkNameMap(sections.networks)
+  const zoneNetworkNames = networkNameMap(sections.integrationNetworks, 'id')
+  const zoneNames = networkNameMap(sections.zones, 'id')
+  return {
+    networkVersion: sections.info.applicationVersion ?? null,
+    zoneBasedFirewalling: sections.zones.length > 0,
+    zones: sections.zones.map((zone) => trimZone(zone, zoneNetworkNames)),
+    networks: sections.networks.map(trimNetwork),
+    portProfiles: sections.portProfiles.map((profile) => trimPortProfile(profile, networkNames)),
+    policies: sections.policies.map((policy) => trimPolicy(policy, zoneNames)),
+    dnsRecords: sections.dnsRecords.map(trimDnsRecord),
     siteId,
   }
+}
+
+export async function surveyController(
+  request: JsonRequest = httpsJsonRequest
+): Promise<ControllerSurvey> {
+  const { apiUrl, apiKey } = requireUnifiEnv()
+  const getJson = createJsonGetter(request, apiUrl, apiKey)
+  const siteId = await resolveSiteId(getJson)
+  const sections = await fetchSurveySections(getJson, siteId)
+  return buildSurvey(sections, siteId)
 }
