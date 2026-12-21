@@ -21,52 +21,11 @@ export type DNSRecordDefinition = {
   ttl?: number
 }
 
-// Controller ids for records adopted via `import`. The controller can migrate or
-// recreate records and change their ids; the values below were refreshed 2026-12-18
-// after a controller-side id migration. A stale id fails CI preview loudly and does
-// not corrupt anything.
-const DNS_RECORD_IMPORTS: Record<string, string> = {
-  'netbox-netbox-router-netbox': '0daf1ebc-8ff5-4dac-a811-006dab2f2010',
-  'netbox-netbox-mcp-router-netbox-mcp': '18919a94-a927-44bc-a85a-5d2324976eb6',
-  'gatus-gatus-router-gatus': 'b924b9b2-9d96-4e09-846c-ddd29de96bcb',
-  'traefik-mgmt': '61aecf7b-12f9-41b1-a67b-26064e4a5a0a',
-  'traefik-home': '22369865-507f-415a-9b36-e91e08a966f9',
-  'media-plex-router-plex': '18c8a417-5191-429d-90d8-32d656f1d30a',
-  'auth-mgmt-pocket-id-router-pocket-id-mgmt': '49428d9a-4691-4dba-a46c-6e08602df927',
-  'cctv-scrypted-router-scrypted': '55740e23-e426-417b-b72b-cdf8788f6902',
-  'grocy-grocy-router-grocy': '97db3b1d-9d3b-4d5f-8aaf-57d0dbf4eeef',
-  'grocy-grocy-auth-router-grocy-auth': 'fa66a086-b41c-4f46-b02c-11082bafe3ec',
-  'grocy-grocy-router-grocy-api': '6a089faa-eb7a-4ed5-9efd-526b8819f645',
-  'beszel-beszel-hub-router-beszel': '4ec2214d-dcca-4239-97a8-ae939645564f',
-  'seafile-seafile-router-seafile': 'd05ff52c-dff2-44f0-b600-6fc33d664608',
-  'cctv-frigate-router-frigate': 'bc48b261-d62a-4bd4-9c44-3b337f99d09d',
-  'media-reaparr-router-reaparr': '1f7f8a45-0b96-4a3b-92b7-51653051c4ec',
-  'auth-pocket-id-router-pocket-id': '22d1cd74-e4af-41bd-a700-cde7e5fc392b',
-  'home-assistant-hass-router-hass': '5a7d1f47-b1bf-4be3-98b7-37c1d3511889',
-  'home-assistant-hass-matterbridge-auth-router-hass-matterbridge-auth':
-    '08a929f2-22ee-4469-ac4c-5ca4eb8cd8ef',
-  'home-assistant-hass-code-auth-router-hass-code-auth': '54229dbb-26cf-4079-8531-b5a5be0049ef',
-  'home-assistant-hass-matterbridge-router-hass-matterbridge':
-    'd4c4457f-88ce-442d-9766-ff1ac198dce4',
-  'home-assistant-hass-code-server-router-hass-code': 'fd30b3d8-0ce4-49fd-bc7e-545844f53f39',
-}
-
 export function createDNSRecord(
   dnsRecord: DNSRecordDefinition,
   parent: pulumi.Resource,
   opts?: pulumi.ComponentResourceOptions
 ): unifi.dns.Record {
-  const importId: string | undefined = Object.prototype.hasOwnProperty.call(
-    DNS_RECORD_IMPORTS,
-    dnsRecord.name
-  )
-    ? DNS_RECORD_IMPORTS[dnsRecord.name]
-    : undefined
-  if (importId === undefined || importId === '') {
-    throw new pulumi.RunError(
-      `No import id registered for DNS record '${dnsRecord.name}' — regenerate the import map from a fresh 'pulumi stack export' of stack gunzy83/main (REC-101)`
-    )
-  }
   return new unifi.dns.Record(
     `dns-record-${dnsRecord.name}`,
     {
@@ -79,21 +38,10 @@ export function createDNSRecord(
       provider: unifiProvider,
       parent: parent,
       ...opts,
-      // No retainOnDelete: records are adopted via `import`, so removing one really deletes it; retained state entries belong to the pre-switch `unifi:index/dnsRecord:DnsRecord` generation.
+      // No retainOnDelete: removing a record from the program deletes it on the controller.
       deleteBeforeReplace: true, // Ensure the record is deleted before replacing it
-      import: `default:${importId}`,
     }
   )
-}
-
-export function assertNoUnusedDNSImports(createdNames: string[]): void {
-  const created = new Set(createdNames)
-  const unused = Object.keys(DNS_RECORD_IMPORTS).filter((name) => !created.has(name))
-  if (unused.length > 0) {
-    throw new pulumi.RunError(
-      `Unused import ids for DNS records: ${unused.join(', ')} — remove each key from the import map when deleting its record from the program, or regenerate the map from a fresh stack export if a record was renamed (REC-101)`
-    )
-  }
 }
 
 export function extractDNSRecordsFromComposeObject(
