@@ -400,7 +400,7 @@ describe('surveyController', () => {
 
     const integrationTotalCount = 286
     const requests: string[] = []
-    const request: JsonRequest = async (url, apiKey) => {
+    const request: JsonRequest = (url, apiKey) => {
       if (apiKey !== API_KEY) {
         throw new Error(`Unexpected API key: ${apiKey}`)
       }
@@ -408,16 +408,16 @@ describe('surveyController', () => {
       const parsed = new URL(url)
       const path = parsed.pathname
       if (path === '/proxy/network/integration/v1/sites') {
-        return { data: [{ id: 'site-1', name: 'default' }] }
+        return Promise.resolve({ data: [{ id: 'site-1', name: 'default' }] })
       }
       if (path === '/proxy/network/integration/v1/info') {
-        return { applicationVersion: '11.1.61' }
+        return Promise.resolve({ applicationVersion: '11.1.61' })
       }
       if (path === '/proxy/network/api/s/default/rest/portconf') {
-        return { data: [{ _id: 'portconf-1', name: 'All' }] }
+        return Promise.resolve({ data: [{ _id: 'portconf-1', name: 'All' }] })
       }
       if (path === '/proxy/network/api/s/default/rest/networkconf') {
-        return { data: [{ _id: 'network-1', name: 'Default' }] }
+        return Promise.resolve({ data: [{ _id: 'network-1', name: 'Default' }] })
       }
       if (path.startsWith('/proxy/network/integration/v1/sites/site-1/')) {
         const offset = Number(parsed.searchParams.get('offset'))
@@ -427,7 +427,7 @@ describe('surveyController', () => {
           id: `${path}-${offset + index}`,
           name: `item-${offset + index}`,
         }))
-        return { data, totalCount: integrationTotalCount }
+        return Promise.resolve({ data, totalCount: integrationTotalCount })
       }
       throw new Error(`Unexpected request URL: ${url}`)
     }

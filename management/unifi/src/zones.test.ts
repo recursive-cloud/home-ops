@@ -41,53 +41,39 @@ const MGMT_HOME_ALL: PolicyMatrixEntry = {
   protocol: 'all',
 }
 
-function surveyFixture(overrides: Partial<ControllerSurvey> = {}): ControllerSurvey {
-  return {
-    networkVersion: '10.0.0',
-    zoneBasedFirewalling: true,
-    zones: [],
-    networks: [],
-    portProfiles: [],
-    policies: [],
-    dnsRecords: [],
-    siteId: 'site-1',
-    ...overrides,
-  }
+const SURVEY_FIXTURE: ControllerSurvey = {
+  networkVersion: '10.0.0',
+  zoneBasedFirewalling: true,
+  zones: [],
+  networks: [],
+  portProfiles: [],
+  policies: [],
+  dnsRecords: [],
+  siteId: 'site-1',
 }
 
-function networksFixture(
-  overrides: Record<string, unifi.Network | undefined> = {}
-): Record<string, unifi.Network> {
-  const networks: Record<string, unifi.Network> = {}
-  for (const entry of zoneMatrix) {
-    networks[entry.networkSlug] = {
-      id: `network-${entry.networkSlug}`,
-    } as unknown as unifi.Network
-  }
-  for (const [slug, network] of Object.entries(overrides)) {
-    if (network === undefined) {
-      delete networks[slug]
-    } else {
-      networks[slug] = network
-    }
-  }
-  return networks
+const NETWORKS_FIXTURE: Record<string, unifi.Network> = {}
+for (const entry of zoneMatrix) {
+  NETWORKS_FIXTURE[entry.networkSlug] = {
+    id: `network-${entry.networkSlug}`,
+  } as unknown as unifi.Network
 }
 
-function policyFixture(overrides: Partial<SurveyPolicy> = {}): SurveyPolicy {
-  return {
-    name: HOME_WORK_8000.name,
-    enabled: true,
-    action: 'ALLOW',
-    allowReturnTraffic: true,
-    sourceZoneName: 'HOME',
-    destinationZoneName: 'WORK',
-    destinationPorts: [8000],
-    loggingEnabled: false,
-    protocolName: 'TCP',
-    origin: 'USER_DEFINED',
-    ...overrides,
-  }
+const NETWORKS_WITHOUT_HOME = Object.fromEntries(
+  Object.entries(NETWORKS_FIXTURE).filter(([slug]) => slug !== 'home')
+) as Record<string, unifi.Network>
+
+const POLICY_FIXTURE: SurveyPolicy = {
+  name: HOME_WORK_8000.name,
+  enabled: true,
+  action: 'ALLOW',
+  allowReturnTraffic: true,
+  sourceZoneName: 'HOME',
+  destinationZoneName: 'WORK',
+  destinationPorts: [8000],
+  loggingEnabled: false,
+  protocolName: 'TCP',
+  origin: 'USER_DEFINED',
 }
 
 function thrownMessage(action: () => unknown): string {
@@ -101,23 +87,24 @@ function thrownMessage(action: () => unknown): string {
 
 describe('validateZoneMatrix', () => {
   it('accepts the survey and returns networks keyed by slug', () => {
-    const networks = networksFixture()
-    const survey = surveyFixture({
+    const networks = NETWORKS_FIXTURE
+    const survey = {
+      ...SURVEY_FIXTURE,
       zones: [{ id: 'zone-mgmt', name: 'MGMT', networks: ['MGMT'] }],
-    })
+    }
 
     expect(validateZoneMatrix(survey, networks)).toEqual(networks)
   })
 
   it('accepts a survey with no existing controller zones', () => {
-    const networks = networksFixture()
-    expect(validateZoneMatrix(surveyFixture(), networks)).toEqual(networks)
+    const networks = NETWORKS_FIXTURE
+    expect(validateZoneMatrix(SURVEY_FIXTURE, networks)).toEqual(networks)
   })
 
   it('rejects a controller with zone-based firewalling disabled', () => {
     expect(
       thrownMessage(() =>
-        validateZoneMatrix(surveyFixture({ zoneBasedFirewalling: false }), networksFixture())
+        validateZoneMatrix({ ...SURVEY_FIXTURE, zoneBasedFirewalling: false }, NETWORKS_FIXTURE)
       )
     ).toBe(
       'UniFi controller has zone-based firewalling disabled; firewall zone and policy resources require it'
@@ -125,39 +112,41 @@ describe('validateZoneMatrix', () => {
   })
 
   it('rejects duplicate controller zone names', () => {
-    const survey = surveyFixture({
+    const survey = {
+      ...SURVEY_FIXTURE,
       zones: [
         { id: 'zone-home-1', name: 'HOME', networks: ['HOME'] },
         { id: 'zone-home-2', name: 'HOME', networks: ['HOME'] },
       ],
-    })
+    }
 
-    expect(thrownMessage(() => validateZoneMatrix(survey, networksFixture()))).toBe(
+    expect(thrownMessage(() => validateZoneMatrix(survey, NETWORKS_FIXTURE))).toBe(
       'UniFi controller has 2 firewall zones named "HOME"; expected at most one'
     )
   })
 
   it('rejects an existing zone whose member networks differ from the definition', () => {
-    const survey = surveyFixture({
+    const survey = {
+      ...SURVEY_FIXTURE,
       zones: [{ id: 'zone-mgmt', name: 'MGMT', networks: ['other'] }],
-    })
+    }
 
-    expect(thrownMessage(() => validateZoneMatrix(survey, networksFixture()))).toBe(
+    expect(thrownMessage(() => validateZoneMatrix(survey, NETWORKS_FIXTURE))).toBe(
       'UniFi controller already has a firewall zone "MGMT" with member networks ["other"]; expected exactly ["MGMT"]. Refusing to declare a duplicate zone.'
     )
   })
 
   it('rejects a zone matrix entry whose network is not declared', () => {
-    expect(
-      thrownMessage(() => validateZoneMatrix(surveyFixture(), networksFixture({ home: undefined })))
-    ).toBe('Declared networks are missing slug "home" required by zone "HOME"')
+    expect(thrownMessage(() => validateZoneMatrix(SURVEY_FIXTURE, NETWORKS_WITHOUT_HOME))).toBe(
+      'Declared networks are missing slug "home" required by zone "HOME"'
+    )
   })
 
   it('rejects a zone matrix entry with no network definition', () => {
     const unknownEntry: ZoneMatrixEntry = { zone: 'GUEST', networkSlug: 'guest' }
 
     expect(
-      thrownMessage(() => validateZoneMatrix(surveyFixture(), networksFixture(), [unknownEntry]))
+      thrownMessage(() => validateZoneMatrix(SURVEY_FIXTURE, NETWORKS_FIXTURE, [unknownEntry]))
     ).toBe('Zone matrix references network slug "guest" which has no network definition')
   })
 })
@@ -269,47 +258,50 @@ describe('validateManagementAccessOrdering', () => {
 describe('validateRuledPolicies', () => {
   function drift(overrides: Partial<SurveyPolicy>): string {
     return thrownMessage(() =>
-      validateRuledPolicies(surveyFixture({ policies: [policyFixture(overrides)] }), [
-        HOME_WORK_8000,
-      ])
+      validateRuledPolicies(
+        { ...SURVEY_FIXTURE, policies: [{ ...POLICY_FIXTURE, ...overrides }] },
+        [HOME_WORK_8000]
+      )
     )
   }
 
   it('accepts the default policy matrix with no matching controller policies', () => {
-    expect(() => validateRuledPolicies(surveyFixture())).not.toThrow()
+    expect(() => validateRuledPolicies(SURVEY_FIXTURE)).not.toThrow()
     expect(policyMatrix.length).toBeGreaterThan(0)
   })
 
   it('accepts a matching, non-drifted controller policy', () => {
     expect(() =>
-      validateRuledPolicies(surveyFixture({ policies: [policyFixture()] }), [HOME_WORK_8000])
+      validateRuledPolicies({ ...SURVEY_FIXTURE, policies: [POLICY_FIXTURE] }, [HOME_WORK_8000])
     ).not.toThrow()
   })
 
   it('accepts lowercase protocol names on the controller', () => {
     expect(() =>
-      validateRuledPolicies(surveyFixture({ policies: [policyFixture({ protocolName: 'tcp' })] }), [
-        HOME_WORK_8000,
-      ])
+      validateRuledPolicies(
+        { ...SURVEY_FIXTURE, policies: [{ ...POLICY_FIXTURE, protocolName: 'tcp' }] },
+        [HOME_WORK_8000]
+      )
     ).not.toThrow()
   })
 
   it('accepts an all-ports policy with no destination ports', () => {
-    const policy = policyFixture({
+    const policy: SurveyPolicy = {
+      ...POLICY_FIXTURE,
       name: MGMT_HOME_ALL.name,
       sourceZoneName: 'MGMT',
       destinationZoneName: 'HOME',
       destinationPorts: [],
       protocolName: 'ALL',
-    })
+    }
 
     expect(() =>
-      validateRuledPolicies(surveyFixture({ policies: [policy] }), [MGMT_HOME_ALL])
+      validateRuledPolicies({ ...SURVEY_FIXTURE, policies: [policy] }, [MGMT_HOME_ALL])
     ).not.toThrow()
   })
 
   it('rejects duplicate controller policy names', () => {
-    const survey = surveyFixture({ policies: [policyFixture(), policyFixture()] })
+    const survey = { ...SURVEY_FIXTURE, policies: [POLICY_FIXTURE, POLICY_FIXTURE] }
 
     expect(thrownMessage(() => validateRuledPolicies(survey, [HOME_WORK_8000]))).toBe(
       'UniFi controller has 2 firewall policies named "HOME to WORK TCP 8000"; expected at most one'
@@ -341,16 +333,17 @@ describe('validateRuledPolicies', () => {
   })
 
   it('rejects missing logging on a temporary policy', () => {
-    const policy = policyFixture({
+    const policy: SurveyPolicy = {
+      ...POLICY_FIXTURE,
       name: HOME_MGMT_22_TEMPORARY.name,
       destinationZoneName: 'MGMT',
       destinationPorts: [22],
       loggingEnabled: false,
-    })
+    }
 
     expect(
       thrownMessage(() =>
-        validateRuledPolicies(surveyFixture({ policies: [policy] }), [HOME_MGMT_22_TEMPORARY])
+        validateRuledPolicies({ ...SURVEY_FIXTURE, policies: [policy] }, [HOME_MGMT_22_TEMPORARY])
       )
     ).toBe(
       'Firewall policy "HOME to MGMT TCP 22 (temporary)" drift: expected loggingEnabled true, survey reports false'
@@ -399,25 +392,27 @@ describe('validateRuledPolicies', () => {
 
 describe('validateNoUnmanagedPolicies', () => {
   it('accepts ruled policy names', () => {
-    const survey = surveyFixture({ policies: [policyFixture()] })
+    const survey = { ...SURVEY_FIXTURE, policies: [POLICY_FIXTURE] }
     expect(() => validateNoUnmanagedPolicies(survey)).not.toThrow()
   })
 
   it('skips SYSTEM_DEFINED and DERIVED policies outside the ruling', () => {
-    const survey = surveyFixture({
+    const survey = {
+      ...SURVEY_FIXTURE,
       policies: [
-        policyFixture({ name: 'system default allow', origin: 'SYSTEM_DEFINED' }),
-        policyFixture({ name: 'derived return traffic', origin: 'DERIVED' }),
+        { ...POLICY_FIXTURE, name: 'system default allow', origin: 'SYSTEM_DEFINED' },
+        { ...POLICY_FIXTURE, name: 'derived return traffic', origin: 'DERIVED' },
       ],
-    })
+    }
 
     expect(() => validateNoUnmanagedPolicies(survey, [HOME_WORK_8000])).not.toThrow()
   })
 
   it('rejects an unmanaged USER_DEFINED policy', () => {
-    const survey = surveyFixture({
-      policies: [policyFixture({ name: 'rogue allow', origin: 'USER_DEFINED' })],
-    })
+    const survey = {
+      ...SURVEY_FIXTURE,
+      policies: [{ ...POLICY_FIXTURE, name: 'rogue allow', origin: 'USER_DEFINED' }],
+    }
 
     expect(thrownMessage(() => validateNoUnmanagedPolicies(survey, [HOME_WORK_8000]))).toBe(
       'UniFi controller has an unmanaged firewall policy "rogue allow" (origin "USER_DEFINED"); only the ruled zone policies are declared'
@@ -429,24 +424,23 @@ describe('declareZonesAndPolicies', () => {
   it('runs the survey guards before declaring resources', () => {
     expect(
       thrownMessage(() =>
-        declareZonesAndPolicies(surveyFixture({ zoneBasedFirewalling: false }), {})
+        declareZonesAndPolicies({ ...SURVEY_FIXTURE, zoneBasedFirewalling: false }, {})
       )
     ).toBe(
       'UniFi controller has zone-based firewalling disabled; firewall zone and policy resources require it'
     )
     expect(
-      thrownMessage(() =>
-        declareZonesAndPolicies(surveyFixture(), networksFixture({ home: undefined }))
-      )
+      thrownMessage(() => declareZonesAndPolicies(SURVEY_FIXTURE, NETWORKS_WITHOUT_HOME))
     ).toBe('Declared networks are missing slug "home" required by zone "HOME"')
   })
 
   it('runs the policy drift guard before declaring resources', () => {
-    const survey = surveyFixture({
-      policies: [policyFixture({ name: MGMT_HOME_ALL.name, action: 'BLOCK' })],
-    })
+    const survey = {
+      ...SURVEY_FIXTURE,
+      policies: [{ ...POLICY_FIXTURE, name: MGMT_HOME_ALL.name, action: 'BLOCK' }],
+    }
 
-    expect(thrownMessage(() => declareZonesAndPolicies(survey, networksFixture()))).toBe(
+    expect(thrownMessage(() => declareZonesAndPolicies(survey, NETWORKS_FIXTURE))).toBe(
       'Firewall policy "MGMT to HOME all ports" drift: expected action ALLOW, survey reports BLOCK'
     )
   })
