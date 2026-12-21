@@ -117,8 +117,17 @@ describe('fetchPagedList', () => {
     }
   )
 
-  it('returns no items and stops when the first page is empty', async () => {
+  it('throws when the first page is empty despite totalCount reporting rows', async () => {
     const { requests, getJson } = clientForPages([{ data: [], totalCount: 286 }])
+
+    await expect(fetchPagedList(getJson, POLICIES_PATH)).rejects.toThrow(
+      `UniFi controller list walk for ${POLICIES_PATH} returned an empty page at offset 0 with totalCount 286 remaining; aborting to avoid silent truncation`
+    )
+    expect(requests).toHaveLength(1)
+  })
+
+  it('returns no items when the first page is empty and totalCount is zero', async () => {
+    const { requests, getJson } = clientForPages([{ data: [], totalCount: 0 }])
 
     const result = await fetchPagedList(getJson, POLICIES_PATH)
 
@@ -126,20 +135,41 @@ describe('fetchPagedList', () => {
     expect(requests).toHaveLength(1)
   })
 
-  it('stops when a later page returns no items despite a larger totalCount', async () => {
+  it('returns no items when the first page is empty and totalCount is absent', async () => {
+    const { requests, getJson } = clientForPages([{ data: [] }])
+
+    const result = await fetchPagedList(getJson, POLICIES_PATH)
+
+    expect(result).toEqual([])
+    expect(requests).toHaveLength(1)
+  })
+
+  it('throws when a later page returns no items despite a larger totalCount', async () => {
     const pageOne = Array.from({ length: 200 }, (_, index) => ({ id: `policy-${index}` }))
     const { requests, getJson } = clientForPages([
       { data: pageOne, totalCount: 400 },
       { data: [], totalCount: 400 },
     ])
 
-    const result = await fetchPagedList(getJson, POLICIES_PATH)
-
-    expect(result).toEqual(pageOne)
+    await expect(fetchPagedList(getJson, POLICIES_PATH)).rejects.toThrow(
+      `UniFi controller list walk for ${POLICIES_PATH} returned an empty page at offset 200 with totalCount 400 remaining; aborting to avoid silent truncation`
+    )
     expect(requests.map((request) => request.url)).toEqual([
       `${API_URL}${POLICIES_PATH}?offset=0&limit=200`,
       `${API_URL}${POLICIES_PATH}?offset=200&limit=200`,
     ])
+  })
+
+  it('returns collected items when a later page is empty and totalCount no longer reports rows', async () => {
+    const pageOne = Array.from({ length: 200 }, (_, index) => ({ id: `policy-${index}` }))
+    const { getJson } = clientForPages([
+      { data: pageOne, totalCount: 400 },
+      { data: [], totalCount: 200 },
+    ])
+
+    const result = await fetchPagedList(getJson, POLICIES_PATH)
+
+    expect(result).toEqual(pageOne)
   })
 
   it('advances the offset by the number of items returned for short pages', async () => {

@@ -69,7 +69,7 @@ REC-94 retired the VLAN 110 network (IOT-LOCAL) from the controller on 2026-12-2
 
 ## Zone-based firewalling
 
-Firewall zones and zone policies are declared in `src/zones.ts` from a zone matrix derived from the network definitions and a 17-entry policy matrix that drives the declaration loops; the 2026-12-15 ruling keeps both as data, not hand-written blocks. Every listed policy allows its traffic and auto-allows return traffic; all other traffic between zones is denied. Each zone pair's custom allows are pinned before the pair's predefined catch-all policy with `unifi.firewall.ZonePolicyOrder`. UniFi keeps custom zones reachable to the internet through the External pair and to the Gateway zone's DNS and DHCP services by default; every other pair is default-deny in both directions.
+Firewall zones and zone policies are declared in `src/zones.ts` from a zone matrix derived from the network definitions and a 17-entry policy matrix in `src/zoneMatrix.ts` that drives the declaration loops; the 2026-12-15 ruling keeps both as data, not hand-written blocks. Every listed policy allows its traffic and auto-allows return traffic; all other traffic between zones is denied. Each zone pair's custom allows are pinned before the pair's predefined catch-all policy with `unifi.firewall.ZonePolicyOrder`. UniFi keeps custom zones reachable to the internet through the External pair and to the Gateway zone's DNS and DHCP services by default; every other pair is default-deny in both directions.
 
 ### Zones
 
@@ -111,9 +111,9 @@ The HOME to MGMT policies on TCP 22, TCP 443 and TCP 2222 are temporary and logg
 
 Merging deploys the stack non-interactively through CI. In one apply the seven zones are created first, so inter-zone traffic follows default-deny and is progressively restored as the 17 policies create; expect up to a few minutes of partial deny. The controller UI at 192.168.1.1 (Gateway zone) and DNS at each network's gateway stay reachable throughout. Devices on the main LAN (Default) stay in the built-in Internal zone and are default-deny to the seven zones and vice versa. The built-in Vpn zone keeps access to MGMT on all ports as the Teleport fallback and stays default-deny toward the other six zones; MGMT to Vpn, Hotspot and Dmz stays default-deny.
 
-The `controllerSurvey` stack output lists the zones and policies, so a post-deploy preview verifies the controller holds the ruled set; the guards in `src/zones.ts` fail the preview otherwise.
+The `controllerSurvey` stack output lists the zones and policies, so a post-deploy preview verifies the controller holds the ruled set; the guards in `src/zoneGuards.ts` fail the preview otherwise.
 
-The preview fails when the controller holds a firewall policy outside the ruled matrix; the guard fails closed, so an off-matrix policy cannot persist silently. To recover, delete the policy in the controller UI or declare it in `policyMatrix` in `src/zones.ts`.
+The preview fails when the controller holds a firewall policy outside the ruled matrix; the guard fails closed, so an off-matrix policy cannot persist silently. To recover, delete the policy in the controller UI or declare it in `policyMatrix` in `src/zoneMatrix.ts`.
 
 ## Port profiles
 

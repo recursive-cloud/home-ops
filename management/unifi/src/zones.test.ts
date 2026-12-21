@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type * as unifi from '@pulumiverse/unifi'
 import type { ControllerSurvey } from './survey'
 import {
-  declareZonesAndPolicies,
-  policyMatrix,
   validateManagementAccessOrdering,
   validateNoUnmanagedPolicies,
   validatePolicyZoneReferences,
   validateRuledPolicies,
   validateZoneMatrix,
+} from './zoneGuards'
+import {
+  policyMatrix,
   zoneMatrix,
   type PolicyMatrixEntry,
   type ZoneMatrixEntry,
-} from './zones'
+} from './zoneMatrix'
+import { declareZonesAndPolicies } from './zones'
 
 type SurveyPolicy = ControllerSurvey['policies'][number]
 

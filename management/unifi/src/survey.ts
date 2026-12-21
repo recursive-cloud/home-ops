@@ -168,8 +168,10 @@ export function createJsonGetter(request: JsonRequest, apiUrl: string, apiKey: s
 
 /**
  * Fetch every page of an integration v1 list endpoint using offset pagination.
- * Pages are concatenated in order; the walk stops when a page is empty, when
- * totalCount is missing or not finite, or when offset + returned >= totalCount.
+ * Pages are concatenated in order; the walk stops when totalCount is missing or
+ * not finite, or when offset + returned >= totalCount. An empty page while
+ * totalCount still reports rows throws so a truncated walk never passes
+ * silently.
  */
 export async function fetchPagedList(
   getJson: JsonGetter,
@@ -184,11 +186,16 @@ export async function fetchPagedList(
       `${path}${separator}offset=${offset}&limit=${pageSize}`
     )
     const data = Array.isArray(response.data) ? response.data : []
+    const totalCount = response.totalCount
     if (data.length === 0) {
+      if (typeof totalCount === 'number' && Number.isFinite(totalCount) && offset < totalCount) {
+        throw new Error(
+          `UniFi controller list walk for ${path} returned an empty page at offset ${offset} with totalCount ${totalCount} remaining; aborting to avoid silent truncation`
+        )
+      }
       return items
     }
     items.push(...data)
-    const totalCount = response.totalCount
     if (typeof totalCount !== 'number' || !Number.isFinite(totalCount)) {
       return items
     }
