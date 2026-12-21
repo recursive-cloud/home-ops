@@ -16,6 +16,16 @@ import {
 
 type SurveyPolicy = ControllerSurvey['policies'][number]
 
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object') {
+    for (const nested of Object.values(value as Record<string, unknown>)) {
+      deepFreeze(nested)
+    }
+    Object.freeze(value)
+  }
+  return value
+}
+
 const HOME_WORK_8000: PolicyMatrixEntry = {
   name: 'HOME to WORK TCP 8000',
   sourceZone: 'HOME',
@@ -41,7 +51,7 @@ const MGMT_HOME_ALL: PolicyMatrixEntry = {
   protocol: 'all',
 }
 
-const SURVEY_FIXTURE: ControllerSurvey = {
+const SURVEY_FIXTURE: ControllerSurvey = deepFreeze({
   networkVersion: '10.0.0',
   zoneBasedFirewalling: true,
   zones: [],
@@ -50,7 +60,7 @@ const SURVEY_FIXTURE: ControllerSurvey = {
   policies: [],
   dnsRecords: [],
   siteId: 'site-1',
-}
+})
 
 const NETWORKS_FIXTURE: Record<string, unifi.Network> = {}
 for (const entry of zoneMatrix) {
@@ -58,12 +68,15 @@ for (const entry of zoneMatrix) {
     id: `network-${entry.networkSlug}`,
   } as unknown as unifi.Network
 }
+deepFreeze(NETWORKS_FIXTURE)
 
-const NETWORKS_WITHOUT_HOME = Object.fromEntries(
-  Object.entries(NETWORKS_FIXTURE).filter(([slug]) => slug !== 'home')
-) as Record<string, unifi.Network>
+const NETWORKS_WITHOUT_HOME = deepFreeze(
+  Object.fromEntries(
+    Object.entries(NETWORKS_FIXTURE).filter(([slug]) => slug !== 'home')
+  ) as Record<string, unifi.Network>
+)
 
-const POLICY_FIXTURE: SurveyPolicy = {
+const POLICY_FIXTURE: SurveyPolicy = deepFreeze({
   name: HOME_WORK_8000.name,
   enabled: true,
   action: 'ALLOW',
@@ -74,7 +87,7 @@ const POLICY_FIXTURE: SurveyPolicy = {
   loggingEnabled: false,
   protocolName: 'TCP',
   origin: 'USER_DEFINED',
-}
+})
 
 function thrownMessage(action: () => unknown): string {
   try {
