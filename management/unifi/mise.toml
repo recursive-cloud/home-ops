@@ -5,3 +5,17 @@ includes = [
 
 [env]
 PULUMI_SKIP_UPDATE_CHECK = 'true'
+
+[tasks.lint]
+description = "Lint Pulumi TypeScript code"
+run = "npm run lint"
+depends = [
+  "npm-dependencies"
+]
+
+[tasks.test]
+description = "Run unit tests"
+run = "npm test"
+depends = [
+  "npm-dependencies"
+]
