@@ -192,16 +192,22 @@ function portsEqual(actual: unknown, expected: number[]): boolean {
   )
 }
 
+interface DeclaredPolicyResource {
+  entry: PolicyMatrixEntry
+  resource: unifi.firewall.ZonePolicy
+}
+
 /**
- * Validate the survey against zoneMatrix and policyMatrix, then declare the
- * seven zones, the ruled policies and one ordering resource per zone pair.
- * Guards run before any resource is declared so a mismatch fails the preview
- * without partial state.
+ * Guard: the controller must serve zone-based firewalling, every zoneMatrix
+ * entry must resolve to a network definition and a declared network, and the
+ * controller must carry no conflicting zone of the same name. Returns the
+ * declared networks keyed by definition slug.
  */
-export function declareZonesAndPolicies(
+export function validateZoneMatrix(
   survey: ControllerSurvey,
-  networks: Record<string, unifi.Network>
-): Record<string, unifi.firewall.Zone> {
+  networks: Record<string, unifi.Network>,
+  entries: readonly ZoneMatrixEntry[] = zoneMatrix
+): Record<string, unifi.Network> {
   if (!survey.zoneBasedFirewalling) {
     throw new Error(
       'UniFi controller has zone-based firewalling disabled; firewall zone and policy resources require it'
@@ -209,7 +215,7 @@ export function declareZonesAndPolicies(
   }
 
   const zoneNetworks: Record<string, unifi.Network> = {}
-  for (const entry of zoneMatrix) {
+  for (const entry of entries) {
     const definition = requireNetworkDefinition(entry.networkSlug)
     const network = networks[entry.networkSlug]
     if (!network) {
@@ -236,12 +242,18 @@ export function declareZonesAndPolicies(
       }
     }
   }
+  return zoneNetworks
+}
 
+/** Guard: every policy references zones declared by zoneMatrix or builtinZoneNames. */
+export function validatePolicyZoneReferences(
+  entries: readonly PolicyMatrixEntry[] = policyMatrix
+): void {
   const declaredZoneNames = new Set(zoneMatrix.map((entry) => entry.zone))
   const builtinNames = new Set<string>(builtinZoneNames)
   const isKnownZone = (name: string): boolean =>
     declaredZoneNames.has(name) || builtinNames.has(name)
-  for (const entry of policyMatrix) {
+  for (const entry of entries) {
     if (!isKnownZone(entry.sourceZone)) {
       throw new Error(
         `Policy "${entry.name}" references source zone "${entry.sourceZone}" which is not in zoneMatrix or builtinZoneNames`
@@ -253,9 +265,14 @@ export function declareZonesAndPolicies(
       )
     }
   }
+}
 
+/** Guard: every management-restoring policy precedes all other policies. */
+export function validateManagementAccessOrdering(
+  entries: readonly PolicyMatrixEntry[] = policyMatrix
+): void {
   let seenNonManagement = false
-  for (const entry of policyMatrix) {
+  for (const entry of entries) {
     if (restoresManagementAccess(entry)) {
       if (seenNonManagement) {
         throw new Error(
@@ -266,9 +283,71 @@ export function declareZonesAndPolicies(
       seenNonManagement = true
     }
   }
+}
 
-  const ruledPolicyNames = new Set(policyMatrix.map((entry) => entry.name))
-  for (const entry of policyMatrix) {
+function validatePolicyDrift(
+  entry: PolicyMatrixEntry,
+  policy: ControllerSurvey['policies'][number]
+): void {
+  const expectedPorts = entry.destinationPort === undefined ? [] : [entry.destinationPort]
+  if (policy.enabled !== true) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected enabled true, survey reports ${String(policy.enabled)}`
+    )
+  }
+  if (policy.action !== 'ALLOW') {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected action ALLOW, survey reports ${String(policy.action)}`
+    )
+  }
+  if (policy.allowReturnTraffic !== true) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected allowReturnTraffic true, survey reports ${String(policy.allowReturnTraffic)}`
+    )
+  }
+  const expectedLogging = entry.logging === true
+  if (policy.loggingEnabled !== expectedLogging) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected loggingEnabled ${String(expectedLogging)}, survey reports ${String(policy.loggingEnabled)}`
+    )
+  }
+  if (!portsEqual(policy.destinationPorts, expectedPorts)) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected destination ports ${JSON.stringify(expectedPorts)}, survey reports ${JSON.stringify(policy.destinationPorts)}`
+    )
+  }
+  if (policy.sourceZoneName !== entry.sourceZone) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected source zone "${entry.sourceZone}", survey reports ${JSON.stringify(policy.sourceZoneName)}`
+    )
+  }
+  if (policy.destinationZoneName !== entry.destinationZone) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected destination zone "${entry.destinationZone}", survey reports ${JSON.stringify(policy.destinationZoneName)}`
+    )
+  }
+  const observedProtocol = normalizeProtocolName(policy.protocolName)
+  if (observedProtocol === null) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: unrecognized protocol ${JSON.stringify(policy.protocolName)}`
+    )
+  }
+  if (observedProtocol !== entry.protocol) {
+    throw new Error(
+      `Firewall policy "${entry.name}" drift: expected protocol ${entry.protocol}, survey reports ${JSON.stringify(policy.protocolName)}`
+    )
+  }
+}
+
+/**
+ * Guard: each ruled policy on the controller appears once and matches its
+ * policyMatrix entry field for field.
+ */
+export function validateRuledPolicies(
+  survey: ControllerSurvey,
+  entries: readonly PolicyMatrixEntry[] = policyMatrix
+): void {
+  for (const entry of entries) {
     const matches = survey.policies.filter((policy) => policy.name === entry.name)
     if (matches.length > 1) {
       throw new Error(
@@ -279,55 +358,16 @@ export function declareZonesAndPolicies(
     if (!policy) {
       continue
     }
-    const expectedPorts = entry.destinationPort === undefined ? [] : [entry.destinationPort]
-    if (policy.enabled !== true) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected enabled true, survey reports ${String(policy.enabled)}`
-      )
-    }
-    if (policy.action !== 'ALLOW') {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected action ALLOW, survey reports ${String(policy.action)}`
-      )
-    }
-    if (policy.allowReturnTraffic !== true) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected allowReturnTraffic true, survey reports ${String(policy.allowReturnTraffic)}`
-      )
-    }
-    const expectedLogging = entry.logging === true
-    if (policy.loggingEnabled !== expectedLogging) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected loggingEnabled ${String(expectedLogging)}, survey reports ${String(policy.loggingEnabled)}`
-      )
-    }
-    if (!portsEqual(policy.destinationPorts, expectedPorts)) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected destination ports ${JSON.stringify(expectedPorts)}, survey reports ${JSON.stringify(policy.destinationPorts)}`
-      )
-    }
-    if (policy.sourceZoneName !== entry.sourceZone) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected source zone "${entry.sourceZone}", survey reports ${JSON.stringify(policy.sourceZoneName)}`
-      )
-    }
-    if (policy.destinationZoneName !== entry.destinationZone) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected destination zone "${entry.destinationZone}", survey reports ${JSON.stringify(policy.destinationZoneName)}`
-      )
-    }
-    const observedProtocol = normalizeProtocolName(policy.protocolName)
-    if (observedProtocol === null) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: unrecognized protocol ${JSON.stringify(policy.protocolName)}`
-      )
-    }
-    if (observedProtocol !== entry.protocol) {
-      throw new Error(
-        `Firewall policy "${entry.name}" drift: expected protocol ${entry.protocol}, survey reports ${JSON.stringify(policy.protocolName)}`
-      )
-    }
+    validatePolicyDrift(entry, policy)
   }
+}
+
+/** Guard: every user-defined controller policy is one of the ruled policies. */
+export function validateNoUnmanagedPolicies(
+  survey: ControllerSurvey,
+  entries: readonly PolicyMatrixEntry[] = policyMatrix
+): void {
+  const ruledPolicyNames = new Set(entries.map((entry) => entry.name))
   for (const policy of survey.policies) {
     // DERIVED entries are controller-managed consequences of the ruled
     // autoAllowReturnTraffic setting and are not separately declared.
@@ -340,7 +380,11 @@ export function declareZonesAndPolicies(
       )
     }
   }
+}
 
+function declareZones(
+  zoneNetworks: Record<string, unifi.Network>
+): Record<string, unifi.firewall.Zone> {
   const zones: Record<string, unifi.firewall.Zone> = {}
   for (const entry of zoneMatrix) {
     const network = zoneNetworks[entry.networkSlug]
@@ -350,7 +394,12 @@ export function declareZonesAndPolicies(
       { provider: unifiProvider }
     )
   }
+  return zones
+}
 
+function declareZoneIds(
+  zones: Record<string, unifi.firewall.Zone>
+): Record<string, pulumi.Input<string>> {
   const usedZoneNames = new Set<string>()
   for (const entry of policyMatrix) {
     usedZoneNames.add(entry.sourceZone)
@@ -365,9 +414,14 @@ export function declareZonesAndPolicies(
       zoneIds[name] = unifi.firewall.getZoneOutput({ name }, { provider: unifiProvider }).id
     }
   }
+  return zoneIds
+}
 
+function declareZonePolicies(
+  zoneIds: Record<string, pulumi.Input<string>>
+): DeclaredPolicyResource[] {
   const managementAccessPolicies: unifi.firewall.ZonePolicy[] = []
-  const policyResources: { entry: PolicyMatrixEntry; resource: unifi.firewall.ZonePolicy }[] = []
+  const policyResources: DeclaredPolicyResource[] = []
   for (const entry of policyMatrix) {
     const source = { zoneId: zoneIds[entry.sourceZone] }
     const destination = {
@@ -404,7 +458,13 @@ export function declareZonesAndPolicies(
     }
     policyResources.push({ entry, resource })
   }
+  return policyResources
+}
 
+function declareZonePolicyOrders(
+  policyResources: DeclaredPolicyResource[],
+  zoneIds: Record<string, pulumi.Input<string>>
+): void {
   const pairs = new Map<
     string,
     { sourceZone: string; destinationZone: string; policies: unifi.firewall.ZonePolicy[] }
@@ -434,6 +494,27 @@ export function declareZonesAndPolicies(
       { provider: unifiProvider, dependsOn: pair.policies }
     )
   }
+}
 
+/**
+ * Validate the survey against zoneMatrix and policyMatrix, then declare the
+ * seven zones, the ruled policies and one ordering resource per zone pair.
+ * Guards run before any resource is declared so a mismatch fails the preview
+ * without partial state.
+ */
+export function declareZonesAndPolicies(
+  survey: ControllerSurvey,
+  networks: Record<string, unifi.Network>
+): Record<string, unifi.firewall.Zone> {
+  const zoneNetworks = validateZoneMatrix(survey, networks)
+  validatePolicyZoneReferences()
+  validateManagementAccessOrdering()
+  validateRuledPolicies(survey)
+  validateNoUnmanagedPolicies(survey)
+
+  const zones = declareZones(zoneNetworks)
+  const zoneIds = declareZoneIds(zones)
+  const policyResources = declareZonePolicies(zoneIds)
+  declareZonePolicyOrders(policyResources, zoneIds)
   return zones
 }
