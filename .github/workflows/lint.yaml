@@ -43,3 +43,9 @@ jobs:
 
       - name: 🔎 Lint cloudflare
         run: mise run //management/cloudflare:lint
+
+      - name: 🔎 Lint unifi
+        run: mise run //management/unifi:lint
+
+      - name: 🧪 Test unifi
+        run: mise run //management/unifi:test
