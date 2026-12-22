@@ -39,6 +39,7 @@ services:
       - REDIS_PASSWORD=$GEN_PASS_25_NLU__REDIS_PASSWORD
       - REDIS_CACHE_PASSWORD=$GEN_PASS_25_NLU__REDIS_CACHE_PASSWORD
       - SECRET_KEY=$GEN_PASS_51__NETBOX_SECRET_KEY
+      - API_TOKEN_PEPPER_1=$GEN_PASS_51__API_TOKEN_PEPPER_1
       - REMOTE_AUTH_ENABLED=True
       - REMOTE_AUTH_BACKEND=social_core.backends.open_id_connect.OpenIdConnectAuth
       - REMOTE_AUTH_AUTO_CREATE_USER=True
@@ -95,6 +96,7 @@ services:
       - REDIS_PASSWORD=$GEN_PASS_25_NLU__REDIS_PASSWORD
       - REDIS_CACHE_PASSWORD=$GEN_PASS_25_NLU__REDIS_CACHE_PASSWORD
       - SECRET_KEY=$GEN_PASS_51__NETBOX_SECRET_KEY
+      - API_TOKEN_PEPPER_1=$GEN_PASS_51__API_TOKEN_PEPPER_1
       - REMOTE_AUTH_ENABLED=True
       - REMOTE_AUTH_BACKEND=social_core.backends.open_id_connect.OpenIdConnectAuth
       - REMOTE_AUTH_AUTO_CREATE_USER=True
@@ -172,7 +174,6 @@ services:
       - -c # this is to evaluate the REDIS_PASSWORD from the env
       - valkey-server --appendonly yes --requirepass $$REDIS_PASSWORD ## $$ because of docker-compose
 
-    env_file: $BUILTIN__APP_CONFIG_PORTAINER_DIR_PATH/env/redis.env
     volumes:
       - $BUILTIN__APP_DATA_HOST_PATH/netbox/redis:/data
     environment:
@@ -195,7 +196,6 @@ services:
       timeout: 3s
       interval: 1s
       retries: 5
-    env_file: $BUILTIN__APP_CONFIG_PORTAINER_DIR_PATH/env/redis-cache.env
     volumes:
       - $BUILTIN__APP_DATA_HOST_PATH/netbox/redis-cache:/data
     environment:

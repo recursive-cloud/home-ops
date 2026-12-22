@@ -601,9 +601,7 @@ For stacks that require configuration files, the system can automatically upload
        │       └── extra.py
        └── env/
            ├── netbox.env
-           ├── postgres.env
-           ├── redis.env
-           └── redis-cache.env
+           └── postgres.env
    ```
 
 2. **Reference in compose file**: Use the built-in environment variables for paths:
