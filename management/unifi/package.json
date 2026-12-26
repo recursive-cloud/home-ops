@@ -14,7 +14,7 @@
         "vitest": "5.1.2"
     },
     "dependencies": {
-        "@pulumi/pulumi": "3.254.0",
+        "@pulumi/pulumi": "3.282.0",
         "@pulumiverse/unifi": "0.3.1",
         "@types/node": "24.13.3",
         "typescript": "5.9.3"
