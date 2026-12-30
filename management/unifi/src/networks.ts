@@ -40,9 +40,11 @@ export interface NetworkDefinition {
   ipv6: 'pd' | 'none'
   /**
    * NetBox may or may not carry a ULA on this VLAN while the controller has
-   * none: a documented unresolved mismatch (see README "NetBox versus
-   * controller mismatch"). Both NetBox states are accepted; the survey IPv6
-   * mode check still pins the controller side.
+   * none: a documented mismatch (see README "NetBox versus controller
+   * mismatch") resolved by the operator's 2026-12-27 ruling (REC-113): CCTV
+   * remains IPv4-only and the NetBox ULA is deleted (REC-113 step 3) and is
+   * not restored. Both NetBox states remain accepted; the survey IPv6 mode
+   * check still pins the controller side.
    */
   ipv6KnownMismatch?: boolean
   liveParity: NetworkLiveParity
@@ -95,9 +97,10 @@ export const networkDefinitions: NetworkDefinition[] = [
     slug: 'cctv',
     controllerName: 'CCTV',
     netboxVlanName: 'CCTV',
-    // Documented mismatch: NetBox may or may not carry a ULA for CCTV while the
-    // controller has no IPv6. Both NetBox states are accepted; the operator
-    // decision (delete the NetBox ULA or add IPv6 to CCTV) is open.
+    // Mismatch resolved by the operator's 2026-12-27 ruling (REC-113): CCTV
+    // remains IPv4-only and the NetBox ULA is deleted (REC-113 step 3) and is
+    // not restored. Both NetBox states remain accepted; the survey IPv6 mode
+    // check still pins the controller side.
     ipv6: 'none',
     ipv6KnownMismatch: true,
     liveParity: {

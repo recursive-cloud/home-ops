@@ -54,7 +54,7 @@ The DHCP endpoints and DNS values in the parity table are absolute addresses cop
 
 ### NetBox versus controller mismatch
 
-NetBox deleted the CCTV ULA `fd00:0:0:120::/64` on 2026-12-17 and re-created it on 2026-12-18 (01:21 UTC); the controller has never had IPv6 on CCTV. The declaration tolerates both NetBox states through `ipv6KnownMismatch` on CCTV, and the survey still fails if the controller gains IPv6 without a matching declaration change. The final decision, delete the NetBox ULA or add IPv6 to CCTV, stays with the operator.
+NetBox deleted the CCTV ULA `fd00:0:0:120::/64` on 2026-12-17 and re-created it on 2026-12-18 (01:21 UTC); the controller has never had IPv6 on CCTV. The declaration tolerates both NetBox states through `ipv6KnownMismatch` on CCTV, and the survey still fails if the controller gains IPv6 without a matching declaration change. The operator ruled on 2026-12-27 (REC-113) that CCTV stays IPv4-only and the ULA is deleted from NetBox and not restored.
 
 ### Naming and unmanaged objects
 
